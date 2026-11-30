@@ -1091,6 +1091,13 @@ app.patch('/api/clientes/:id', async (req, res) => {
         sets.push(campo + '=$' + params.length)
       }
     })
+    // Líneas que escribe ARA en Observaciones (cita, crédito): cada línea empieza con "🤖 ARA · ".
+    // Se reemplazan las anteriores de ARA y se conserva todo lo demás (notas de los bancos, observaciones del vendedor).
+    if (typeof req.body.obs_ara === 'string') {
+      const lineas = req.body.obs_ara.split('\n').map(x => x.trim()).filter(Boolean).map(x => x.startsWith('🤖 ARA ·') ? x : '🤖 ARA · ' + x).join('\n')
+      params.push(lineas)
+      sets.push(`observaciones=TRIM(BOTH E'\\n' FROM COALESCE(regexp_replace(COALESCE(observaciones,''), '(^|\\n)🤖 ARA ·[^\\n]*', '', 'g'),'') || E'\\n' || $${params.length})`)
+    }
     if (sets.length === 0) return res.status(400).json({ error: 'Nada que actualizar' })
     sets.push('updated_at=NOW()')
     params.push(req.params.id)

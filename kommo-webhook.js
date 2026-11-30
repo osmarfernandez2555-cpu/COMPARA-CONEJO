@@ -1005,6 +1005,25 @@ function registrarKommo(app, pool, buscarEnStock) {
       `UPDATE clientes_busqueda SET observaciones=TRIM(BOTH E'\\n' FROM COALESCE(observaciones,'') || E'\\n' || $1), updated_at=NOW() WHERE id=$2`,
       [texto, clienteId]).catch(e => console.error('[auto-calificar] nota:', e.message))
   }
+  // Si ya hay una calificación terminada de este CUIL (por ejemplo la que hizo ARA por WhatsApp) y todavía no está
+  // atada a ninguna tarjeta, se la une a la tarjeta y se vuelcan sus resultados: no se vuelve a consultar los bancos.
+  async function reusarResuelta(cuil, clienteId, rol) {
+    if (!clienteId) return null
+    const horas = Math.max(0, Number(process.env.BOT_CACHE_HORAS || 24))
+    if (!horas) return null
+    const q = await pool.query(
+      `SELECT * FROM calificaciones_kommo WHERE cuil=$1 AND estado='resuelto' AND COALESCE(rol,'titular')=$2 AND cliente_id IS NULL
+         AND resuelto_at > NOW() - ($3 || ' hours')::interval ORDER BY resuelto_at DESC LIMIT 1`, [cuil, rol, String(horas)])
+    if (!q.rows.length) return null
+    const sol = q.rows[0]
+    await pool.query(`UPDATE calificaciones_kommo SET cliente_id=$1 WHERE id=$2`, [clienteId, sol.id])
+    sol.cliente_id = clienteId
+    let res = sol.resultados
+    if (typeof res === 'string') { try { res = JSON.parse(res || '{}') } catch (e) { res = {} } }
+    await resolverPedido(sol, res || {}, sol.observaciones || '', sol.resuelto_por || '', true, true)
+    console.log(`[auto-calificar] cliente ${clienteId} → se reutiliza la calificación ${sol.id} (${rol}) sin volver a consultar`)
+    return sol
+  }
   async function calificarTitular(p) {
     if (/^(no|false|0)$/i.test(String(process.env.CALIFICAR_AUTO || ''))) return { ok: false, motivo: 'apagado' }
     const dni = soloDigitos(p.dni)
@@ -1026,6 +1045,8 @@ function registrarKommo(app, pool, buscarEnStock) {
       }
       cuil = cuilDesdeDni(dni, sexo)
     }
+    const reus = await reusarResuelta(cuil, p.clienteId, 'titular').catch(e => { console.error('[auto-calificar] reutilizar:', e.message); return null })
+    if (reus) return { ok: true, reutilizada: true, solicitud_id: reus.id, cuil }
     const r = await procesarPedido({
       cuil, auto: p.modelo || '', anio: p.anio || '', nombre: p.nombre || '', telefono: p.telefono || '',
       vendedor: p.vendedor || '', origen: 'ruthina-auto', sinAuto: true
@@ -1060,6 +1081,11 @@ function registrarKommo(app, pool, buscarEnStock) {
     if (p.clienteId) {
       const ex = await pool.query(`SELECT id FROM calificaciones_kommo WHERE cliente_id=$1 AND rol='garante' AND cuil=$2 LIMIT 1`, [p.clienteId, cuil])
       if (ex.rows.length) return { ok: true, ya_existia: true, solicitud_id: ex.rows[0].id }
+    }
+    const reusG = await reusarResuelta(cuil, p.clienteId, 'garante').catch(e => { console.error('[auto-calificar] reutilizar garante:', e.message); return null })
+    if (reusG) {
+      if (p.clienteId) await pool.query(`UPDATE clientes_busqueda SET gar_cuil=$1 WHERE id=$2`, [cuil, p.clienteId]).catch(() => {})
+      return { ok: true, reutilizada: true, solicitud_id: reusG.id, cuil }
     }
     const r = await procesarPedido({
       cuil, auto: p.modelo || '', anio: p.anio || '', nombre: nombreG ? `${nombreG} (garante de ${p.nombre || 'cliente'})` : `Garante de ${p.nombre || 'cliente'}`,
