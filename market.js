@@ -408,11 +408,19 @@ module.exports = function (app, pool) {
       if (!/^image\/(jpeg|png|webp)$/.test(mime)) return res.status(400).json({ error: 'Solo fotos jpg, png o webp' })
       const buf = Buffer.from(b64, 'base64')
       if (buf.length < 2000 || buf.length > 8 * 1024 * 1024) return res.status(400).json({ error: 'Foto vacía o de más de 8 MB' })
+      const hash = require('crypto').createHash('sha1').update(buf).digest('hex')
+      // Ya estaba subida: si viene con auto, se pasa a ese auto (así se corrigen fotos que quedaron en el auto equivocado)
+      const ya = await pool.query(`SELECT id, estado, stock_id FROM market_fotos WHERE telefono=$1 AND hash=$2`, [tel, hash])
+      if (ya.rows.length) {
+        const f = ya.rows[0]
+        const okAuto = stockId && f.stock_id !== stockId && (await pool.query(`SELECT 1 FROM stock WHERE id=$1 AND RIGHT(regexp_replace(COALESCE(telefono,''),'\\D','','g'),10)=$2`, [stockId, tel])).rowCount
+        if (okAuto) await pool.query(`UPDATE market_fotos SET stock_id=$2 WHERE id=$1`, [f.id, stockId])
+        return res.json({ ok: true, id: f.id, repetida: true, movida: !!okAuto, estado: f.estado })
+      }
       const n = stockId
         ? await pool.query(`SELECT COUNT(*)::int AS n FROM market_fotos WHERE stock_id=$1 AND estado IN ('ok','pendiente')`, [stockId])
         : await pool.query(`SELECT COUNT(*)::int AS n FROM market_fotos WHERE telefono=$1 AND stock_id IS NULL AND estado IN ('ok','pendiente')`, [tel])
       if (n.rows[0].n >= 15) return res.json({ ok: true, ignorada: 'ya hay 15 fotos de este auto' })
-      const hash = require('crypto').createHash('sha1').update(buf).digest('hex')
       const r = await pool.query(`INSERT INTO market_fotos (telefono, mime, data, hash, estado, stock_id) VALUES ($1,$2,$3,$4,'pendiente',$5)
         ON CONFLICT (telefono, hash) DO NOTHING RETURNING id`, [tel, mime, buf, hash, stockId])
       if (!r.rows.length) return res.json({ ok: true, id: null, repetida: true })
