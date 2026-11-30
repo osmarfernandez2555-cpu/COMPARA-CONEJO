@@ -225,7 +225,10 @@ module.exports = function (app, pool) {
   // Devuelve { auto: {stock_id: [ids]}, tel: {telefono: [ids]} }. "tel" son las fotos viejas que no tienen auto asignado.
   async function fotosWA() {
     const r = await pool.query(`SELECT id, telefono, stock_id FROM market_fotos WHERE estado='ok' ORDER BY telefono, ${ORDEN_VISTA}, id`)
-    const m = { auto: {}, tel: {} }
+    // Cuántos autos activos tiene cada teléfono: las fotos sin auto asignado solo se muestran si el cliente tiene UN auto
+    const c = await pool.query(`SELECT RIGHT(regexp_replace(COALESCE(telefono,''),'\\D','','g'),10) AS t, COUNT(*)::int AS n FROM stock WHERE ${filtro()} GROUP BY 1`)
+    const m = { auto: {}, tel: {}, autosTel: {} }
+    for (const x of c.rows) m.autosTel[x.t] = x.n
     for (const x of r.rows) {
       if (x.stock_id) (m.auto[x.stock_id] = m.auto[x.stock_id] || []).push(x.id)
       else (m.tel[x.telefono] = m.tel[x.telefono] || []).push(x.id)
@@ -237,7 +240,7 @@ module.exports = function (app, pool) {
   function publico(row, wa, base) {
     let fotos = fotosDe(row)
     const t = telNorm(row.telefono)
-    const ids = wa && ((wa.auto && wa.auto[row.id]) || (t && wa.tel && wa.tel[t]))
+    const ids = wa && ((wa.auto && wa.auto[row.id]) || (t && wa.tel && wa.autosTel && wa.autosTel[t] === 1 && wa.tel[t]))
     if (!fotos.length && ids) fotos = ids.slice(0, 12).map(id => `${base}/api/market/foto/${id}`)
     const ref = !fotos.length && refActivo() ? (cache.get(claveRef(row.marca, row.modelo)) || []) : []
     if (!fotos.length && refActivo() && !cache.has(claveRef(row.marca, row.modelo))) encolar(row)
@@ -461,6 +464,17 @@ module.exports = function (app, pool) {
       if (!claveQuery(req)) return res.status(401).json({ error: 'Clave incorrecta' })
       const r = await pool.query(`DELETE FROM market_fotos WHERE id=$1 RETURNING id`, [parseInt(req.params.id) || 0])
       res.json({ ok: !!r.rowCount, error: r.rowCount ? undefined : 'No existe esa foto' })
+    } catch (e) { res.status(500).json({ error: e.message }) }
+  })
+  // Pasar todas las fotos sin auto asignado de un cliente a uno de sus autos: POST /api/market/fotos-wa/asignar-sueltas {telefono, stock_id}
+  app.post('/api/market/fotos-wa/asignar-sueltas', async (req, res) => {
+    try {
+      if (!claveQuery(req)) return res.status(401).json({ error: 'Clave incorrecta' })
+      const tel = telNorm(req.body && req.body.telefono), sid = parseInt(req.body && req.body.stock_id) || 0
+      const a = await pool.query(`SELECT 1 FROM stock WHERE id=$1 AND RIGHT(regexp_replace(COALESCE(telefono,''),'\\D','','g'),10)=$2`, [sid, tel])
+      if (!a.rowCount) return res.status(400).json({ error: 'Ese auto no es de ese cliente' })
+      const r = await pool.query(`UPDATE market_fotos SET stock_id=$1 WHERE telefono=$2 AND stock_id IS NULL RETURNING id`, [sid, tel])
+      res.json({ ok: true, asignadas: r.rowCount })
     } catch (e) { res.status(500).json({ error: e.message }) }
   })
   // Pasar una foto a otro auto del mismo cliente: POST /api/market/fotos-wa/:id/asignar {stock_id}
