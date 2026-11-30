@@ -54,6 +54,9 @@ async function initDB() {
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS estado_lead TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS visita TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS motivo_perdida TEXT DEFAULT ''`).catch(()=>{})
+  // Cuándo el vendedor (o Abel) tocó por primera vez el lead: separa "Nuevos" de "En gestión" en la lista de leads
+  await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS gestionado_at TIMESTAMPTZ`).catch(()=>{})
+  await pool.query(`UPDATE clientes_busqueda SET gestionado_at=COALESCE(updated_at,created_at,NOW()) WHERE gestionado_at IS NULL AND COALESCE(estado_lead,'') NOT IN ('','nuevo_lead')`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS bancos TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS monto_galicia TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS monto_bancor TEXT DEFAULT ''`).catch(()=>{})
@@ -1105,6 +1108,10 @@ app.patch('/api/clientes/:id', async (req, res) => {
       if (req.body.visita_ara.trim()) sets.push(`estado_lead=CASE WHEN COALESCE(estado_lead,'') IN ('','nuevo_lead','en_contacto','pendientes','visita') THEN 'visita' ELSE estado_lead END`)
     }
     if (sets.length === 0) return res.status(400).json({ error: 'Nada que actualizar' })
+    // Lo que hace una persona con el lead (estado, observaciones, calificación, datos del cliente...) lo saca de "Nuevos".
+    // Asignar vendedor, lo automático de ARA y las consultas de bancos no cuentan.
+    const accionHumana = ['estado_lead','observaciones','calificacion','motivo_perdida','notas','nombre','telefono','dni','sexo','modelo','anio','presupuesto','tiene_permuta','auto_permuta','tiene_garantes','nombre_garante','dni_garante']
+    if (accionHumana.some(k => req.body[k] !== undefined)) sets.push('gestionado_at=COALESCE(gestionado_at,NOW())')
     sets.push('updated_at=NOW()')
     params.push(req.params.id)
     const upd = await pool.query('UPDATE clientes_busqueda SET ' + sets.join(',') + ' WHERE id=$' + params.length, params)
