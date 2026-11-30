@@ -742,10 +742,7 @@ function registrarKommo(app, pool, buscarEnStock) {
       })
       params.push(BANCOS.filter(bk => resultados[bk.key].estado === 'rechazado').map(bk => bk.key).join(',')); sets.push(`${esGarante ? 'gar_rechazados' : 'rechazados'}=$${params.length}`)
       params.push(aprobados.map(x => x.label).join(', ')); sets.push(`${esGarante ? 'gar_bancos' : 'bancos'}=$${params.length}`)
-      if (!esGarante) {
-        if (califica) { params.push('sirve'); sets.push(`calificacion=$${params.length}`) }
-        else if (automatico && consultados.length) { params.push('no_sirve'); sets.push(`calificacion=$${params.length}`) }
-      }
+      // Sirve / No sirve lo decide siempre una persona: la calificación de los bancos no lo marca sola
       const nota = `[${esGarante ? 'Garante ' + formatearCuil(sol.cuil) + ' · bancos' : 'Bancos'} ${new Date().toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}] ` +
         (califica ? 'Califica: ' + aprobados.map(x => x.label).join(', ') : !consultados.length ? 'Sin respuesta de los bancos en el tiempo límite' : 'No califica en: ' + consultados.map(x => x.label).join(', ')) + (obs ? ' — ' + obs : '')
       params.push(nota); sets.push(`observaciones=TRIM(BOTH E'\\n' FROM COALESCE(observaciones,'') || E'\\n' || $${params.length})`)

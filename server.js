@@ -52,6 +52,7 @@ async function initDB() {
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS vendedor TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS observaciones TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS estado_lead TEXT DEFAULT ''`).catch(()=>{})
+  await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS visita TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS motivo_perdida TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS bancos TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS monto_galicia TEXT DEFAULT ''`).catch(()=>{})
@@ -1082,7 +1083,7 @@ app.delete('/api/clientes/:id', async (req, res) => {
 app.patch('/api/clientes/:id', async (req, res) => {
   try {
     const campos = ['estado','vendedor','calificacion','observaciones','estado_lead','motivo_perdida','bancos','monto_galicia','monto_bancor','monto_nacion','monto_santander','monto_mg','monto_decreditos','gar_galicia','gar_bancor','gar_nacion','gar_santander','gar_decreditos',
-      'nombre','telefono','dni','sexo','modelo','anio','presupuesto','tiene_permuta','auto_permuta','tiene_garantes','nombre_garante','dni_garante','notas']
+      'nombre','telefono','dni','sexo','modelo','anio','presupuesto','tiene_permuta','auto_permuta','tiene_garantes','nombre_garante','dni_garante','notas','visita']
     const sets = []
     const params = []
     campos.forEach(campo => {
@@ -1097,6 +1098,11 @@ app.patch('/api/clientes/:id', async (req, res) => {
       const lineas = req.body.obs_ara.split('\n').map(x => x.trim()).filter(Boolean).map(x => x.startsWith('🤖 ARA ·') ? x : '🤖 ARA · ' + x).join('\n')
       params.push(lineas)
       sets.push(`observaciones=TRIM(BOTH E'\\n' FROM COALESCE(regexp_replace(COALESCE(observaciones,''), '(^|\\n)🤖 ARA ·[^\\n]*', '', 'g'),'') || E'\\n' || $${params.length})`)
+    }
+    // Visita agendada por ARA: el estado pasa a "Visita" (solo si estaba en uno anterior, nunca pisa Señado/Ganados/Perdidos) y se muestra el horario
+    if (typeof req.body.visita_ara === 'string') {
+      params.push(req.body.visita_ara.slice(0, 120)); sets.push('visita=$' + params.length)
+      if (req.body.visita_ara.trim()) sets.push(`estado_lead=CASE WHEN COALESCE(estado_lead,'') IN ('','nuevo_lead','en_contacto','pendientes','visita') THEN 'visita' ELSE estado_lead END`)
     }
     if (sets.length === 0) return res.status(400).json({ error: 'Nada que actualizar' })
     sets.push('updated_at=NOW()')
