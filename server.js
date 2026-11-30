@@ -233,7 +233,8 @@ async function limpiarStockViejo() {
            RETURNING ${rc})
          INSERT INTO stock (${rc}) SELECT ${rc} FROM rest ON CONFLICT (id) DO NOTHING`, [String(dias)])
       if (vuelven.rowCount > 0) console.log(`[STOCK] ${vuelven.rowCount} autos volvieron a la base: todavía no cumplen ${dias} días`)
-      const n = await stockArchivarYBorrar(`${stockFechaBase()} < NOW() - ($1 || ' days')::interval`, [String(dias)], `más de ${dias} días en el stock`)
+      // Los autos de la lista del proveedor no vencen por antigüedad: se reemplazan solo cuando se sube una lista nueva (proveedores.js)
+      const n = await stockArchivarYBorrar(`COALESCE(origen,'') <> 'proveedor' AND ${stockFechaBase()} < NOW() - ($1 || ' days')::interval`, [String(dias)], `más de ${dias} días en el stock`)
       if (n > 0) console.log(`[STOCK] Limpieza: ${n} autos con más de ${dias} días en el stock (guardados en la papelera 90 días)`)
     }
     await pool.query(`DELETE FROM stock_borrado WHERE borrado_en < NOW() - INTERVAL '90 days'`)
@@ -764,6 +765,13 @@ app.post('/api/clientes/bulk', async (req, res) => {
 // ── Función centralizada de búsqueda inteligente ────────────
 async function buscarEnStock(texto) {
   if (!texto || texto.length < 2) return []
+
+  // Búsqueda por número de referencia (del proveedor o de Ruthina): "4521", "#4521", "ref 4521", "AB-1234"
+  const posibleRef = String(texto).trim().replace(/^(ref(erencia)?\.?\s*|#)/i, '').replace(/\s+/g, '').toUpperCase()
+  if (/^[A-Z0-9-]{3,40}$/.test(posibleRef) && /\d/.test(posibleRef)) {
+    const porRef = await pool.query(`SELECT * FROM stock WHERE UPPER(COALESCE(ref_proveedor,''))=$1 OR id::text=$1`, [posibleRef]).catch(() => ({ rows: [] }))
+    if (porRef.rows.length) return porRef.rows
+  }
 
   const stopWords = new Set(['con','los','las','del','una','por','para','que','año','auto','autos','vehiculo','nuevo','nueva'])
 
@@ -1338,7 +1346,9 @@ kommoMod(app, pool, buscarEnStock)
 require('./promo100')(app, pool, kommoMod)
 
 // ── TUTU MARKET: web pública con el stock (sin precios) ── ver market.js
-require('./market')(app, pool)
+// ── PROVEEDORES: listas de autos de proveedores (CSV/Excel + ZIP de fotos) ── ver proveedores.js
+const proveedoresMod = require('./proveedores')(app, pool)
+require('./market')(app, pool, proveedoresMod)
 
 // ── KOMMO (SOLO LECTURA) ─────────────────────────────────────────────
 // Panel "Kommo" de Ruthina: chat con Claude que consulta Kommo. Nunca escribe en Kommo.

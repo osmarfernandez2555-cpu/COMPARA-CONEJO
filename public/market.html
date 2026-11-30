@@ -202,6 +202,7 @@ body.ver-ficha #listado{display:none}
 .spec{background:var(--ground);border-radius:var(--r);padding:12px 14px}
 .spec small{display:block;font:600 12.5px/1.2 var(--f-d);color:var(--ink-2)}
 .spec b{font:700 17px/1.3 var(--f-d)}
+.desc-auto{font-size:14px;line-height:1.6;color:var(--ink-2);white-space:pre-line;max-height:220px;overflow:auto;margin-bottom:14px}
 .precio{border:1px solid var(--navy-100);background:var(--navy-50);border-radius:var(--r);padding:14px 16px;color:var(--navy-900)}
 .precio b{display:block;font:700 16px/1.3 var(--f-d);color:var(--navy)}
 .precio p{font-size:14.5px;margin-top:2px}
@@ -454,7 +455,7 @@ function generica(a) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
 }
 function waLink(a) {
-  var t = a ? 'Hola! Vi en Tutu Market el ' + tit(a) + ' ' + (a.version || '') + ' ' + (a.anio || '') + ' (ref #' + a.id + '). ¿Me pasan precio y financiación?'
+  var t = a ? 'Hola! Vi en Tutu Market el ' + tit(a) + ' ' + (a.version || '') + ' ' + (a.anio || '') + ' (ref ' + (a.referencia || a.id) + '). ¿Me pasan precio y financiación?'
             : 'Hola! Estoy viendo los autos de Tutu Market y quiero hacer una consulta'
   return 'https://wa.me/' + WA + '?text=' + encodeURIComponent(t.replace(/\s+/g, ' ').trim())
 }
@@ -633,7 +634,8 @@ function abrir(id, inicial) {
     '<div class="info"><h1>' + esc(tit(a)) + '</h1><p class="v">' + esc(a.version || '') + '</p>' +
     '<div class="specs num"><div class="spec"><small>Año</small><b>' + esc(a.anio || '—') + '</b></div><div class="spec"><small>Kilómetros</small><b>' + km(a.km) + '</b></div>' +
     (a.color ? '<div class="spec"><small>Color</small><b>' + esc(cap(a.color)) + '</b></div>' : '') +
-    '<div class="spec"><small>Referencia</small><b>#' + a.id + '</b></div>' + (a.reservado ? '<div class="spec"><small>Estado</small><b>Reservado</b></div>' : '') + '</div>' +
+    '<div class="spec"><small>Referencia</small><b>' + esc(a.referencia || ('#' + a.id)) + '</b></div>' + (a.reservado ? '<div class="spec"><small>Estado</small><b>Reservado</b></div>' : '') + '</div>' +
+    (a.descripcion ? '<p class="desc-auto">' + esc(a.descripcion) + '</p>' : '') +
     '<div class="precio"><b>Precio a consultar</b><p>Te pasamos el precio, las cuotas y cuánto te tomamos tu usado.</p></div>' +
     '<a class="btn btn-go" target="_blank" rel="noopener" href="' + waLink(a) + '">' + ICO.wa + 'Consultar por WhatsApp</a>' +
     (a.fotos_reales ? '' : '<p class="nota">' + (conRef ? (a.ref[0].nivel === 'tipo' ? 'Todavía no tenemos fotos de este modelo: la imagen es solo de referencia. ' : 'Las fotos muestran el modelo en general: el color, el equipamiento y el estado de esta unidad pueden ser distintos. ') : '') + '¿Querés ver la unidad? Pedinos fotos o un video por WhatsApp.</p>') +

@@ -36,7 +36,7 @@ const path = require('path')
 const fetch = require('node-fetch')
 
 // telefono se lee solo para unir las fotos de WhatsApp: NUNCA sale en la respuesta pública (ver publico())
-const CAMPOS_PUBLICOS = 'id, marca, modelo, version, anio, km, color, estado, fotos, notas, origen, telefono, created_at'
+const CAMPOS_PUBLICOS = 'id, marca, modelo, version, anio, km, color, estado, fotos, notas, origen, telefono, ref_proveedor, descripcion, created_at'
 // Mismo número escrito de distintas formas (+54 9 351..., 0351..., 351...) -> últimos 10 dígitos
 const telNorm = t => String(t || '').replace(/\D/g, '').slice(-10)
 const UA = 'TutuMarket/1.0 (+https://tutuautomotores.com)'
@@ -141,7 +141,7 @@ async function buscarCommons(marca, modelo, anio, descartadas, tipo) {
   return cand.slice(0, 3).map(({ s, idx, ...c }) => c)
 }
 
-module.exports = function (app, pool) {
+module.exports = function (app, pool, prov) {
   pool.query(`ALTER TABLE stock ADD COLUMN IF NOT EXISTS fotos TEXT DEFAULT ''`)
     .then(() => console.log('✅ Market: columna fotos lista'))
     .catch(e => console.error('Market fotos:', e.message))
@@ -237,11 +237,12 @@ module.exports = function (app, pool) {
   }
   const baseUrl = req => (req.headers['x-forwarded-proto'] || req.protocol) + '://' + req.get('host')
 
-  function publico(row, wa, base) {
+  function publico(row, wa, base, pf) {
     let fotos = fotosDe(row)
     const t = telNorm(row.telefono)
     const ids = wa && ((wa.auto && wa.auto[row.id]) || (t && wa.tel && wa.autosTel && wa.autosTel[t] === 1 && wa.tel[t]))
     if (!fotos.length && ids) fotos = ids.slice(0, 12).map(id => `${base}/api/market/foto/${id}`)
+    if (!fotos.length && pf && pf[row.id]) fotos = pf[row.id].slice(0, 8).map(id => `${base}/api/proveedor/foto/${id}`) // fotos de la lista del proveedor
     const ref = !fotos.length && refActivo() ? (cache.get(claveRef(row.marca, row.modelo)) || []) : []
     if (!fotos.length && refActivo() && !cache.has(claveRef(row.marca, row.modelo))) encolar(row)
     return {
@@ -257,7 +258,9 @@ module.exports = function (app, pool) {
       fotos_reales: fotos.length > 0,
       ref,                      // fotos del modelo (nivel 'modelo') o del tipo de vehículo (nivel 'tipo'), con autor y licencia
       tipo: esMoto(row.marca, row.modelo, row.version) ? 'moto' : 'auto',
-      nuevo: row.created_at ? (Date.now() - new Date(row.created_at).getTime()) < 7 * 864e5 : false
+      nuevo: row.created_at ? (Date.now() - new Date(row.created_at).getTime()) < 7 * 864e5 : false,
+      referencia: row.ref_proveedor || String(row.id), // la que se busca en Ruthina
+      descripcion: row.origen === 'proveedor' ? String(row.descripcion || '').slice(0, 1500) : ''
     }
   }
 
@@ -274,19 +277,22 @@ module.exports = function (app, pool) {
   app.get('/api/market/autos', async (req, res) => {
     try {
       await listo
+      if (prov) await prov.listo // columnas ref_proveedor / descripcion
       const r = await pool.query(`SELECT ${CAMPOS_PUBLICOS} FROM stock WHERE ${filtro()} ORDER BY created_at DESC NULLS LAST, marca, modelo`)
       const wa = await fotosWA().catch(() => ({})), base = baseUrl(req)
+      const pf = prov ? await prov.fotosPorAuto().catch(() => ({})) : {}
       res.set('Cache-Control', 'public, max-age=120')
-      res.json({ whatsapp: process.env.MARKET_WHATSAPP || '5493515171111', autos: r.rows.map(x => publico(x, wa, base)), buscando: cola.size })
+      res.json({ whatsapp: process.env.MARKET_WHATSAPP || '5493515171111', autos: r.rows.map(x => publico(x, wa, base, pf)), buscando: cola.size })
     } catch (e) { console.error('Market autos:', e.message); res.status(500).json({ error: 'No se pudo cargar el stock' }) }
   })
 
   app.get('/api/market/autos/:id', async (req, res) => {
     try {
       await listo
+      if (prov) await prov.listo // columnas ref_proveedor / descripcion
       const r = await pool.query(`SELECT ${CAMPOS_PUBLICOS} FROM stock WHERE id=$1 AND ${filtro()}`, [parseInt(req.params.id) || 0])
       if (!r.rows.length) return res.status(404).json({ error: 'Auto no encontrado' })
-      res.json(publico(r.rows[0], await fotosWA().catch(() => ({})), baseUrl(req)))
+      res.json(publico(r.rows[0], await fotosWA().catch(() => ({})), baseUrl(req), prov ? await prov.fotosPorAuto().catch(() => ({})) : {}))
     } catch (e) { res.status(500).json({ error: 'No se pudo cargar el auto' }) }
   })
 

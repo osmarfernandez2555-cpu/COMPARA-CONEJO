@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscar por referencia · Ruthina</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/osmarfernandez2555-cpu/TUTU-MARKET/main/marca/icono-dedo-256.png">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,900&display=swap" rel="stylesheet">
+<style>
+:root{--azul:#2069A4;--negro:#0F1B2A;--verde:#82B735;--verde-ink:#10260a;--fondo:#f3f5f9;--linea:#dde3ec;--gris:#4b5a70;--f:Montserrat,system-ui,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.5 var(--f);background:var(--fondo);color:var(--negro)}
+:focus-visible{outline:3px solid var(--azul);outline-offset:2px;border-radius:6px}
+header{background:var(--negro);color:#fff}
+.w{max-width:900px;margin:0 auto;padding:0 20px}
+header .w{display:flex;align-items:center;gap:14px;height:72px}
+header img{height:42px}
+header h1{font:900 italic 20px/1.1 var(--f);text-transform:uppercase}
+header a{margin-left:auto;color:#cfe0f5;font-weight:600;font-size:14px}
+main.w{padding:28px 20px 60px}
+form{display:flex;gap:10px}
+input{flex:1;height:56px;border:1px solid var(--linea);border-radius:14px;padding:0 18px;font:700 22px var(--f);letter-spacing:.04em;background:#fff}
+button{height:56px;padding:0 26px;border:0;border-radius:14px;background:var(--verde);color:var(--verde-ink);font:800 16px var(--f);cursor:pointer}
+.ayuda{color:var(--gris);font-size:13.5px;margin-top:8px}
+.res{margin-top:22px;display:grid;gap:16px}
+.auto{background:#fff;border:1px solid var(--linea);border-radius:16px;overflow:hidden;display:grid;grid-template-columns:280px 1fr}
+.auto .ph{background:#e9edf2;min-height:200px}
+.auto .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.auto .sin{display:grid;place-items:center;height:100%;color:var(--gris);font-size:13px;padding:20px;text-align:center}
+.det{padding:18px 20px}
+.det h2{font:800 22px/1.15 var(--f)}
+.det .v{color:var(--gris);margin-top:2px}
+.ref{display:inline-block;margin-top:8px;background:var(--negro);color:#fff;font:800 13px var(--f);padding:5px 10px;border-radius:8px;letter-spacing:.04em}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin-top:14px;font-size:14.5px}
+dt{color:var(--gris);font-weight:600}
+dd{font-weight:700;font-variant-numeric:tabular-nums}
+.desc{margin-top:12px;font-size:13.5px;color:var(--gris);white-space:pre-line;max-height:120px;overflow:auto}
+.mini{display:flex;gap:6px;padding:8px;overflow-x:auto;background:#fff}
+.mini img{width:64px;height:48px;object-fit:cover;border-radius:6px;cursor:pointer}
+.msg{background:#fff;border:1px solid var(--linea);border-radius:14px;padding:18px;color:var(--gris)}
+@media (max-width:700px){.auto{grid-template-columns:1fr}.auto .ph{height:220px}}
+</style>
+</head>
+<body>
+<header><div class="w">
+  <img src="https://raw.githubusercontent.com/osmarfernandez2555-cpu/TUTU-MARKET/main/marca/logo-horizontal-blanco.png" alt="Tutu Automotores">
+  <h1>Buscar por referencia</h1>
+  <a href="/proveedores">Listas de proveedores →</a>
+</div></header>
+<main class="w">
+  <form id="f"><input id="q" placeholder="Número de referencia" autocomplete="off" autofocus inputmode="text" aria-label="Número de referencia"><button>Buscar</button></form>
+  <p class="ayuda">Es el número que ve el cliente en Tutu Market ("Referencia"). Sirve la referencia del proveedor o el número del auto en Ruthina.</p>
+  <div class="res" id="res"></div>
+</main>
+<script>
+var $ = function (id) { return document.getElementById(id) }
+var KEY = ''; try { KEY = sessionStorage.getItem('marketKey') || '' } catch (e) {}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] }) }
+function cap(s) { return String(s || '').toLowerCase().replace(/(^|\s)\S/g, function (m) { return m.toUpperCase() }) }
+function buscar(ref) {
+  if (!KEY) { KEY = prompt('Clave de admin (MARKET_KEY):') || ''; try { sessionStorage.setItem('marketKey', KEY) } catch (e) {} }
+  $('res').innerHTML = '<div class="msg">Buscando…</div>'
+  fetch('/api/proveedor/ref/' + encodeURIComponent(ref), { headers: { 'x-market-key': KEY } }).then(function (r) { return r.json().then(function (j) { if (r.status === 401) { KEY = ''; try { sessionStorage.removeItem('marketKey') } catch (e) {} } if (!r.ok) throw new Error(j.error || 'Error'); return j }) })
+    .then(function (d) {
+      history.replaceState(null, '', '?ref=' + encodeURIComponent(ref))
+      $('res').innerHTML = d.autos.map(function (a) {
+        var precio = a.precio ? (a.moneda === 'USD' ? 'US$ ' : '$ ') + Number(String(a.precio).replace(/\D/g, '')).toLocaleString('es-AR') : '—'
+        return '<article class="auto"><div><div class="ph">' + (a.fotos.length ? '<img id="g' + a.id + '" src="' + a.fotos[0] + '" alt="">' : '<div class="sin">Sin fotos cargadas</div>') + '</div>' +
+          (a.fotos.length > 1 ? '<div class="mini">' + a.fotos.map(function (f) { return '<img src="' + f + '" alt="" onclick="document.getElementById(\'g' + a.id + '\').src=this.src">' }).join('') + '</div>' : '') + '</div>' +
+          '<div class="det"><h2>' + esc(cap(a.marca) + ' ' + cap(a.modelo)) + '</h2><div class="v">' + esc(a.version || '') + '</div>' +
+          '<span class="ref">REF ' + esc(a.ref_proveedor || a.id) + '</span>' +
+          '<dl><dt>Precio</dt><dd>' + esc(precio) + '</dd><dt>Año</dt><dd>' + esc(a.anio || '—') + '</dd><dt>Km</dt><dd>' + (a.km ? Number(a.km).toLocaleString('es-AR') : '0') + '</dd>' +
+          (a.color ? '<dt>Color</dt><dd>' + esc(cap(a.color)) + '</dd>' : '') +
+          '<dt>Origen</dt><dd>' + esc(a.origen === 'proveedor' ? 'Proveedor: ' + (a.proveedor || '') : (a.ubicacion || a.origen || 'Tutu')) + '</dd>' +
+          '<dt>Estado</dt><dd>' + esc(a.estado || '') + '</dd><dt>N° Ruthina</dt><dd>#' + a.id + '</dd></dl>' +
+          (a.descripcion ? '<div class="desc">' + esc(a.descripcion) + '</div>' : '') + '</div></article>'
+      }).join('')
+    }).catch(function (e) { $('res').innerHTML = '<div class="msg">' + esc(e.message) + '</div>' })
+}
+$('f').onsubmit = function (e) { e.preventDefault(); var v = $('q').value.trim().replace(/^#/, ''); if (v) buscar(v) }
+var inicial = new URLSearchParams(location.search).get('ref'); if (inicial) { $('q').value = inicial; buscar(inicial) }
+</script>
+</body>
+</html>

@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listas de proveedores · Ruthina</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/osmarfernandez2555-cpu/TUTU-MARKET/main/marca/icono-dedo-256.png">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+:root{--azul:#2069A4;--azul2:#2F5798;--negro:#0F1B2A;--verde:#82B735;--verde-ink:#10260a;--fondo:#f3f5f9;--linea:#dde3ec;--gris:#4b5a70;--rojo:#c0392b;--ok:#2e7d32;--r:14px;--f:Montserrat,system-ui,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.5 var(--f);background:var(--fondo);color:var(--negro)}
+::selection{background:var(--verde);color:var(--verde-ink)}
+:focus-visible{outline:3px solid var(--azul);outline-offset:2px;border-radius:6px}
+header{background:var(--negro);color:#fff}
+header .w{display:flex;align-items:center;gap:14px;height:72px}
+header img{height:42px}
+header h1{font:900 italic 20px/1.1 var(--f);letter-spacing:.02em;text-transform:uppercase}
+header small{display:block;font:600 12px/1.2 var(--f);color:#9fb3cf;font-style:normal;text-transform:none;letter-spacing:0}
+header a{margin-left:auto;color:#cfe0f5;font-weight:600;font-size:14px}
+.w{max-width:1040px;margin:0 auto;padding:0 20px}
+main.w{padding:24px 20px 80px;display:grid;gap:18px}
+.card{background:#fff;border:1px solid var(--linea);border-radius:var(--r);padding:22px}
+.card h2{font:800 18px/1.2 var(--f);display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.paso{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--azul);color:#fff;font:800 14px/1 var(--f)}
+.sub{color:var(--gris);margin-bottom:14px}
+label.f{display:block;font-weight:600;font-size:13px;color:var(--gris);margin:12px 0 6px}
+input[type=text],input[type=password],select{width:100%;height:44px;border:1px solid var(--linea);border-radius:10px;padding:0 12px;font:inherit;background:#fff}
+input[type=file]{font:inherit;width:100%;padding:12px;border:2px dashed var(--linea);border-radius:12px;background:#fafbfd;cursor:pointer}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:14px;cursor:pointer}
+.chk input{width:20px;height:20px;margin-top:1px;accent-color:var(--azul);flex:none}
+.btn{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 20px;border:0;border-radius:999px;font:700 15px/1 var(--f);cursor:pointer;margin-top:16px}
+.btn-go{background:var(--verde);color:var(--verde-ink)}
+.btn-azul{background:var(--azul);color:#fff}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.estado{display:flex;flex-wrap:wrap;gap:10px}
+.dato{background:var(--fondo);border-radius:12px;padding:10px 14px;min-width:150px}
+.dato small{display:block;font-size:12px;color:var(--gris);font-weight:600}
+.dato b{font:800 20px/1.2 var(--f);font-variant-numeric:tabular-nums}
+.map{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px 12px}
+.map label{font-size:12px;font-weight:600;color:var(--gris)}
+.map select{height:38px;font-size:13px}
+.prev{overflow:auto;margin-top:14px;border:1px solid var(--linea);border-radius:10px;max-height:260px}
+.prev table{border-collapse:collapse;font-size:12.5px;width:100%}
+.prev th,.prev td{padding:6px 10px;border-bottom:1px solid var(--linea);text-align:left;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.prev th{background:var(--fondo);position:sticky;top:0}
+.aviso{border-radius:10px;padding:12px 14px;margin-top:12px;font-size:14px}
+.aviso.mal{background:#fdecea;color:#7a1d14}
+.aviso.ok{background:#e9f5ea;color:#1b4d1f}
+.aviso.info{background:#eaf1f8;color:#123a63}
+.barra{height:12px;background:var(--fondo);border-radius:999px;overflow:hidden;margin-top:14px}
+.barra i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--azul2),var(--azul));transition:width .3s}
+.log{font-size:13px;color:var(--gris);margin-top:8px;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="w">
+  <img src="https://raw.githubusercontent.com/osmarfernandez2555-cpu/TUTU-MARKET/main/marca/logo-horizontal-blanco.png" alt="Tutu Automotores">
+  <h1>Listas de proveedores<small>Carga de autos y fotos para Ruthina y Tutu Market</small></h1>
+  <a href="/referencia">Buscar por referencia →</a>
+</div></header>
+
+<main class="w">
+  <section class="card" id="cClave">
+    <h2>Clave de admin</h2>
+    <p class="sub">La misma clave <b>MARKET_KEY</b> que se usa para cargar fotos en el market.</p>
+    <input type="password" id="clave" placeholder="Clave" autocomplete="current-password">
+    <button class="btn btn-azul" id="entrar">Entrar</button>
+    <div id="claveMsg"></div>
+  </section>
+
+  <section class="card" id="cEstado" hidden>
+    <h2>Lista cargada hoy</h2>
+    <div class="estado" id="estado"></div>
+  </section>
+
+  <section class="card" id="cLista" hidden>
+    <h2><span class="paso">1</span>Subir la lista nueva</h2>
+    <p class="sub">CSV o Excel. Al confirmar se <b>borra completa la lista anterior</b> (todos sus autos y fotos) y se cargan estos autos con su número de referencia.</p>
+    <label class="f" for="prov">Proveedor</label>
+    <input type="text" id="prov" placeholder="Nombre del proveedor" maxlength="80">
+    <label class="f" for="archivo">Archivo de la lista</label>
+    <input type="file" id="archivo" accept=".csv,.xlsx,.xls">
+    <div id="mapeo" hidden>
+      <label class="f">Columnas detectadas (corregí si alguna no corresponde)</label>
+      <div class="map" id="map"></div>
+      <div id="resumen"></div>
+      <div class="prev" id="prev"></div>
+      <label class="chk"><input type="checkbox" id="autorizo"> <span>El proveedor autorizó a Tutu a publicar estos autos, sus descripciones y sus fotos.</span></label>
+      <label class="chk"><input type="checkbox" id="reemplazo"> <span>Entiendo que se borra completa la lista anterior del proveedor.</span></label>
+      <button class="btn btn-go" id="cargar" disabled>Cargar lista</button>
+      <div class="barra" id="b1" hidden><i></i></div>
+      <div class="log" id="l1"></div>
+    </div>
+  </section>
+
+  <section class="card" id="cFotos" hidden>
+    <h2><span class="paso">2</span>Subir las fotos (ZIP)</h2>
+    <p class="sub">Podés elegir varios ZIP juntos o de a uno, ahora o más tarde. Cada foto se une al auto cuya referencia aparece en la carpeta o en el nombre del archivo (por ejemplo <code>fotos/4521/4521_1.jpg</code>). Se achican para la web antes de subir. Máximo 8 por auto.</p>
+    <input type="file" id="zips" accept=".zip" multiple>
+    <button class="btn btn-go" id="subirFotos" disabled>Subir fotos</button>
+    <div class="barra" id="b2" hidden><i></i></div>
+    <div class="log" id="l2"></div>
+  </section>
+</main>
+
+<script>
+var $ = function (id) { return document.getElementById(id) }
+var KEY = ''
+try { KEY = sessionStorage.getItem('marketKey') || '' } catch (e) {}
+var CAMPOS = [
+  ['ref', 'Referencia', /^(ref(erencia)?|id|c[oó]d(igo)?|cod|nro|n[uú]mero|item|patente|dominio)$/i],
+  ['marca', 'Marca', /^marca$/i],
+  ['modelo', 'Modelo', /^modelo$/i],
+  ['version', 'Versión', /^versi[oó]n$/i],
+  ['titulo', 'Título', /^(t[ií]tulo|nombre|veh[ií]culo|auto|descripci[oó]n corta)$/i],
+  ['anio', 'Año', /^(a[ñn]o|anio|year|modelo a[ñn]o)$/i],
+  ['km', 'Kilómetros', /^(km|kms|kil[oó]metros|kilometraje)$/i],
+  ['precio', 'Precio', /^(precio|valor|importe)$/i],
+  ['moneda', 'Moneda', /^(moneda|divisa)$/i],
+  ['color', 'Color', /^color$/i],
+  ['descripcion', 'Descripción', /^(descripci[oó]n|detalle|observaci[oó]n(es)?|comentarios?)$/i],
+  ['ubicacion', 'Ubicación', /^(ubicaci[oó]n|localidad|ciudad|sucursal)$/i],
+  ['link', 'Link', /^(link|url|enlace)$/i]
+]
+var filas = [], encabezados = [], mapa = {}, colsFoto = [], autosListos = [], refsServidor = null
+
+function api(ruta, opts) {
+  opts = opts || {}
+  opts.headers = Object.assign({ 'Content-Type': 'application/json', 'x-market-key': KEY }, opts.headers || {})
+  return fetch(ruta, opts).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ('Error ' + r.status)); return j }) })
+}
+function aviso(el, tipo, txt) { el.innerHTML = '<div class="aviso ' + tipo + '">' + txt + '</div>' }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] }) }
+function n(x) { return Number(x || 0).toLocaleString('es-AR') }
+
+// ── Clave y estado ──
+function entrar() {
+  KEY = $('clave').value.trim() || KEY
+  api('/api/proveedor/estado').then(function (e) {
+    try { sessionStorage.setItem('marketKey', KEY) } catch (x) {}
+    $('cClave').hidden = true; $('cEstado').hidden = false; $('cLista').hidden = false; $('cFotos').hidden = false
+    mostrarEstado(e)
+  }).catch(function (e) { aviso($('claveMsg'), 'mal', e.message) })
+}
+function mostrarEstado(e) {
+  $('estado').innerHTML =
+    '<div class="dato"><small>Proveedor</small><b>' + esc(e.proveedor || '—') + '</b></div>' +
+    '<div class="dato"><small>Autos</small><b>' + n(e.autos) + '</b></div>' +
+    '<div class="dato"><small>Autos con fotos</small><b>' + n(e.autos_con_fotos) + '</b></div>' +
+    '<div class="dato"><small>Fotos</small><b>' + n(e.fotos) + '</b></div>' +
+    '<div class="dato"><small>Cargada</small><b style="font-size:15px">' + (e.cargada ? new Date(e.cargada).toLocaleString('es-AR') : '—') + '</b></div>'
+  if (e.proveedor && !$('prov').value) $('prov').value = e.proveedor
+}
+$('entrar').onclick = entrar
+$('clave').addEventListener('keydown', function (e) { if (e.key === 'Enter') entrar() })
+if (KEY) entrar()
+
+// ── Paso 1: leer la lista ──
+function sinTildes(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim() }
+$('archivo').onchange = function () {
+  var f = this.files[0]; if (!f) return
+  var esTexto = /\.(csv|txt)$/i.test(f.name)
+  var lector = new FileReader()
+  lector.onload = function (ev) {
+    try {
+      var wb
+      if (esTexto) {
+        // CSV: leer como UTF-8; si trae caracteres rotos (archivo guardado desde Excel viejo), como Latin-1
+        var buf = ev.target.result, txt = new TextDecoder('utf-8').decode(buf)
+        if (txt.indexOf('\uFFFD') >= 0) txt = new TextDecoder('windows-1252').decode(buf)
+        wb = XLSX.read(txt.replace(/^\uFEFF/, ''), { type: 'string', raw: true })
+      } else wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', raw: false })
+      var ws = wb.Sheets[wb.SheetNames[0]]
+      var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false })
+      var h = rows.findIndex(function (r) { return r.filter(function (c) { return String(c).trim() }).length >= 3 })
+      if (h < 0) throw new Error('No encontré la fila de títulos de las columnas')
+      encabezados = rows[h].map(function (c) { return String(c).trim() })
+      filas = rows.slice(h + 1).filter(function (r) { return r.some(function (c) { return String(c).trim() }) })
+      mapa = {}; colsFoto = []
+      encabezados.forEach(function (t, i) {
+        var tn = sinTildes(t)
+        CAMPOS.forEach(function (c) { if (mapa[c[0]] === undefined && (c[2].test(t) || c[2].test(tn))) mapa[c[0]] = i })
+        if (/^(foto|imagen|image|img|picture)\s*\d*$/i.test(tn)) colsFoto.push(i)
+      })
+      dibujarMapeo()
+    } catch (e) { $('mapeo').hidden = false; $('map').innerHTML = ''; aviso($('resumen'), 'mal', 'No pude leer el archivo: ' + esc(e.message)) }
+  }
+  lector.readAsArrayBuffer(f)
+}
+function dibujarMapeo() {
+  $('mapeo').hidden = false
+  var opts = '<option value="">—</option>' + encabezados.map(function (t, i) { return '<option value="' + i + '">' + esc(t || ('Columna ' + (i + 1))) + '</option>' }).join('')
+  $('map').innerHTML = CAMPOS.map(function (c) {
+    return '<div><label for="m_' + c[0] + '">' + c[1] + '</label><select id="m_' + c[0] + '" data-c="' + c[0] + '">' + opts + '</select></div>'
+  }).join('')
+  CAMPOS.forEach(function (c) { var s = $('m_' + c[0]); s.value = mapa[c[0]] !== undefined ? String(mapa[c[0]]) : ''; s.onchange = function () { mapa[c[0]] = this.value === '' ? undefined : +this.value; armar() } })
+  armar()
+}
+var ML = /mercadolibre|mlstatic|mercadolivre/i, REF_ML = /^ML[A-Z]-?\d{6,}$/i
+function val(r, campo) { var i = mapa[campo]; return i === undefined ? '' : String(r[i] == null ? '' : r[i]).trim() }
+function desdeTitulo(t, anio) {
+  var p = t.replace(/\b(19|20)\d{2}\b/, ' ').replace(/\s+/g, ' ').trim().split(' ')
+  return { marca: p[0] || '', modelo: p[1] || '', version: p.slice(2).join(' ') }
+}
+function armar() {
+  var ml = 0, incompletos = 0
+  autosListos = []
+  filas.forEach(function (r) {
+    var a = { ref: val(r, 'ref'), marca: val(r, 'marca'), modelo: val(r, 'modelo'), version: val(r, 'version'), anio: val(r, 'anio'), km: val(r, 'km'),
+      precio: val(r, 'precio'), moneda: val(r, 'moneda') || 'ARS', color: val(r, 'color'), descripcion: val(r, 'descripcion'), ubicacion: val(r, 'ubicacion'), link: val(r, 'link'),
+      fotos: colsFoto.map(function (i) { return String(r[i] || '').trim() }).filter(function (u) { return /^https?:\/\//.test(u) }) }
+    var t = val(r, 'titulo')
+    if ((!a.marca || !a.modelo) && t) { var d = desdeTitulo(t); a.marca = a.marca || d.marca; a.modelo = a.modelo || d.modelo; a.version = a.version || d.version }
+    if (REF_ML.test(a.ref) || ML.test(a.link) || a.fotos.some(function (u) { return ML.test(u) })) { ml++; return }
+    if (!a.ref || !a.marca || !a.modelo) { incompletos++; return }
+    autosListos.push(a)
+  })
+  var html = '<div class="aviso ' + (autosListos.length ? 'info' : 'mal') + '"><b>' + n(filas.length) + '</b> filas en el archivo · <b>' + n(autosListos.length) + '</b> autos listos para cargar' +
+    (incompletos ? ' · ' + n(incompletos) + ' sin referencia, marca o modelo (no se cargan)' : '') + '</div>'
+  if (ml) html += '<div class="aviso mal">' + n(ml) + ' filas tienen referencias, links o fotos de <b>Mercado Libre</b> y se descartan: esta carga es solo para listas propias de proveedores que autorizaron publicar sus autos.</div>'
+  if (mapa.ref === undefined) html += '<div class="aviso mal">Falta elegir la columna de <b>Referencia</b>: es el número que se busca en Ruthina.</div>'
+  $('resumen').innerHTML = html
+  var cols = ['ref', 'marca', 'modelo', 'version', 'anio', 'km', 'precio', 'moneda']
+  $('prev').innerHTML = autosListos.length ? '<table><tr>' + cols.map(function (c) { return '<th>' + c + '</th>' }).join('') + '<th>fotos (links)</th></tr>' +
+    autosListos.slice(0, 8).map(function (a) { return '<tr>' + cols.map(function (c) { return '<td>' + esc(a[c]) + '</td>' }).join('') + '<td>' + a.fotos.length + '</td></tr>' }).join('') + '</table>' : ''
+  habilitar()
+}
+function habilitar() { $('cargar').disabled = !(autosListos.length && $('prov').value.trim() && $('autorizo').checked && $('reemplazo').checked) }
+;['prov', 'autorizo', 'reemplazo'].forEach(function (id) { $(id).addEventListener(id === 'prov' ? 'input' : 'change', habilitar) })
+
+$('cargar').onclick = async function () {
+  var btn = this; btn.disabled = true
+  var prov = $('prov').value.trim(), barra = $('b1'), log = $('l1')
+  barra.hidden = false
+  try {
+    var ini = await api('/api/proveedor/iniciar', { method: 'POST', body: JSON.stringify({ proveedor: prov, autorizado: true }) })
+    log.textContent = 'Lista anterior borrada: ' + n(ini.autos_borrados) + ' autos y ' + n(ini.fotos_borradas) + ' fotos. Cargando…'
+    var tot = { insertados: 0, descartados_ml: 0, incompletos: 0, repetidos: 0 }
+    for (var i = 0; i < autosListos.length; i += 500) {
+      var r = await api('/api/proveedor/autos', { method: 'POST', body: JSON.stringify({ proveedor: prov, autos: autosListos.slice(i, i + 500) }) })
+      for (var k in tot) tot[k] += r[k] || 0
+      barra.firstChild.style.width = Math.round(Math.min(i + 500, autosListos.length) / autosListos.length * 100) + '%'
+      log.textContent = 'Cargados ' + n(tot.insertados) + ' de ' + n(autosListos.length) + '…'
+    }
+    refsServidor = null
+    aviso(log, 'ok', '<b>Lista cargada:</b> ' + n(tot.insertados) + ' autos.' + (tot.repetidos ? ' ' + n(tot.repetidos) + ' referencias repetidas se cargaron una sola vez.' : '') + (tot.descartados_ml ? ' ' + n(tot.descartados_ml) + ' descartados por ser de Mercado Libre.' : '') + ' Ahora subí los ZIP de fotos en el paso 2.')
+    api('/api/proveedor/estado').then(mostrarEstado)
+  } catch (e) { aviso(log, 'mal', 'Se cortó la carga: ' + esc(e.message) + '. Podés volver a cargar la lista: se reemplaza completa.') }
+  btn.disabled = false
+}
+
+// ── Paso 2: fotos ──
+$('zips').onchange = function () { $('subirFotos').disabled = !this.files.length }
+function refDeRuta(ruta, refs) {
+  var partes = ruta.split('/').filter(Boolean)
+  for (var i = partes.length - 1; i >= 0; i--) {
+    var nombre = partes[i].replace(/\.[a-z0-9]+$/i, '').toUpperCase().replace(/\s+/g, '')
+    if (refs.has(nombre)) return nombre
+    var tokens = nombre.split(/[_\-\s.()]+/)
+    for (var j = 0; j < tokens.length; j++) {
+      if (refs.has(tokens[j])) return tokens[j]
+      var pref = tokens.slice(0, j + 1).join('-'); if (refs.has(pref)) return pref
+      pref = tokens.slice(0, j + 1).join('_'); if (refs.has(pref)) return pref
+    }
+  }
+  return null
+}
+function ordenDe(ruta) { var m = ruta.match(/[_\-\s(](\d{1,3})\)?\.[a-z0-9]+$/i); return m ? +m[1] : 0 }
+function achicar(blob) {
+  return createImageBitmap(blob).then(function (img) {
+    var max = 1100, w = img.width, h = img.height, k = Math.min(1, max / Math.max(w, h))
+    var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k)
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+    return new Promise(function (ok) { c.toBlob(function (b) { var fr = new FileReader(); fr.onload = function () { ok(fr.result) }; fr.readAsDataURL(b) }, 'image/jpeg', 0.8) })
+  })
+}
+$('subirFotos').onclick = async function () {
+  var btn = this; btn.disabled = true
+  var log = $('l2'), barra = $('b2'); barra.hidden = false
+  try {
+    if (!refsServidor) refsServidor = new Set((await api('/api/proveedor/refs')).refs)
+    if (!refsServidor.size) throw new Error('Primero cargá la lista (paso 1): no hay autos del proveedor para unir las fotos')
+    var archivos = Array.from($('zips').files), tot = { guardadas: 0, sin_auto: 0, tope: 0, invalidas: 0, sin_ref: 0, ml: 0 }
+    for (var z = 0; z < archivos.length; z++) {
+      log.textContent = 'Abriendo ' + archivos[z].name + '…'
+      var zip = await JSZip.loadAsync(archivos[z])
+      var entradas = Object.values(zip.files).filter(function (f) { return !f.dir && /\.(jpe?g|png|webp)$/i.test(f.name) && !/__MACOSX|\/\._/.test(f.name) })
+      var lote = []
+      for (var i = 0; i < entradas.length; i++) {
+        var e = entradas[i], ref = refDeRuta(e.name, refsServidor)
+        if (!ref) { tot.sin_ref++; continue }
+        if (REF_ML.test(ref)) { tot.ml++; continue }
+        try { lote.push({ ref: ref, orden: ordenDe(e.name), mime: 'image/jpeg', base64: await achicar(await e.async('blob')) }) } catch (x) { tot.invalidas++ }
+        if (lote.length >= 10 || i === entradas.length - 1) {
+          if (lote.length) { var r = await api('/api/proveedor/fotos', { method: 'POST', body: JSON.stringify({ items: lote }) }); for (var k in r) if (k in tot) tot[k] += r[k]; lote = [] }
+          barra.firstChild.style.width = Math.round(((z + (i + 1) / entradas.length) / archivos.length) * 100) + '%'
+          log.textContent = archivos[z].name + ': ' + (i + 1) + ' de ' + entradas.length + ' fotos · ' + n(tot.guardadas) + ' guardadas en total'
+        }
+      }
+      if (lote.length) { var r2 = await api('/api/proveedor/fotos', { method: 'POST', body: JSON.stringify({ items: lote }) }); for (var k2 in r2) if (k2 in tot) tot[k2] += r2[k2] }
+    }
+    barra.firstChild.style.width = '100%'
+    aviso(log, tot.guardadas ? 'ok' : 'mal', '<b>' + n(tot.guardadas) + ' fotos guardadas.</b>' +
+      (tot.sin_ref ? ' ' + n(tot.sin_ref) + ' fotos no tenían una referencia de la lista en la carpeta o el nombre.' : '') +
+      (tot.tope ? ' ' + n(tot.tope) + ' no entraron porque el auto ya tenía 8 fotos.' : '') +
+      (tot.ml ? ' ' + n(tot.ml) + ' descartadas por ser de Mercado Libre.' : '') +
+      (tot.invalidas ? ' ' + n(tot.invalidas) + ' no se pudieron leer.' : ''))
+    api('/api/proveedor/estado').then(mostrarEstado)
+  } catch (e) { aviso(log, 'mal', esc(e.message)) }
+  btn.disabled = false
+}
+</script>
+</body>
+</html>
