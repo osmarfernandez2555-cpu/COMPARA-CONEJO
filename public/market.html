@@ -165,7 +165,9 @@ svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .ask{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);margin-top:12px;display:flex;justify-content:space-between;align-items:center;font:600 14px/1 var(--f-d);color:var(--navy)}
 .ask svg{width:18px;height:18px;transition:transform .2s var(--ease)}
 .car:hover .ask svg{transform:translateX(3px)}
-.more{display:flex;justify-content:center;margin-top:28px}
+.more{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:28px;flex-wrap:wrap}
+.more [hidden]{display:none}
+.more .pag{font:600 14px/1 var(--f-d);color:var(--ink-2);font-variant-numeric:tabular-nums}
 .empty{grid-column:1/-1;background:#fff;border:1px dashed var(--line);border-radius:var(--r-l);padding:48px 24px;text-align:center}
 .empty h3{font:700 20px/1.2 var(--f-d)}
 .empty p{color:var(--ink-2);margin:6px auto 18px;max-width:42ch}
@@ -368,7 +370,11 @@ footer b{color:#fff;font-family:var(--f-d)}
         </div>
         <div class="active" id="activos"></div>
         <div class="grid" id="grid"></div>
-        <div class="more" id="more" hidden><button class="btn btn-ghost" id="verMas">Ver más autos</button></div>
+        <div class="more" id="more" hidden>
+          <button class="btn btn-ghost" id="verAnt">← Anteriores</button>
+          <span class="pag" id="pag"></span>
+          <button class="btn btn-navy" id="verMas">Ver más autos</button>
+        </div>
       </div>
     </div>
   </div>
@@ -402,7 +408,7 @@ var qs = new URLSearchParams(location.search)
 var ADMIN = qs.has('admin')
 if (ADMIN) document.body.classList.add('isadmin')
 
-var autos = [], WA = '5493515171111', PAGE = 24, shown = PAGE
+var autos = [], WA = '5493515171111', PAGE = 24, pagina = 0
 var F = { q: '', marca: '', modelo: '', desde: '', hasta: '', km: '', fotos: false }
 var $ = function (id) { return document.getElementById(id) }
 var KMS = [['', 'Cualquiera'], ['0', '0 km'], ['50000', 'Hasta 50 mil'], ['100000', 'Hasta 100 mil'], ['150000', 'Hasta 150 mil']]
@@ -548,7 +554,7 @@ function urlEstado(extra) {
 function set(cambios, sinScroll) {
   for (var k in cambios) F[k] = cambios[k]
   if ('marca' in cambios && !('modelo' in cambios)) F.modelo = ''
-  shown = PAGE; sync(); pintar()
+  pagina = 0; sync(); pintar()
   history.replaceState(null, '', urlEstado())
   if (!sinScroll) document.querySelector('.res').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
@@ -606,9 +612,17 @@ function pintar() {
     $('grid').innerHTML = '<div class="empty"><h3>No hay autos con esos filtros</h3><p>Probá con menos filtros, o contanos qué buscás y te avisamos cuando entre.</p><a class="btn btn-go" target="_blank" rel="noopener" href="' + waLink() + '">' + ICO.wa + 'Pedir un auto</a></div>'
     $('more').hidden = true; return
   }
-  $('grid').innerHTML = l.slice(0, shown).map(tarjeta).join('')
-  $('more').hidden = l.length <= shown
-  $('verMas').textContent = 'Ver más autos (' + nro(l.length - shown) + ')'
+  // De a 24 por página: "Ver más" reemplaza los autos que ya se vieron por los siguientes
+  var paginas = Math.max(1, Math.ceil(l.length / PAGE))
+  if (pagina > paginas - 1) pagina = paginas - 1
+  var desde = pagina * PAGE
+  $('grid').innerHTML = l.slice(desde, desde + PAGE).map(tarjeta).join('')
+  $('more').hidden = paginas <= 1
+  $('pag').textContent = 'Página ' + (pagina + 1) + ' de ' + paginas
+  $('verAnt').hidden = pagina === 0
+  var quedan = l.length - (desde + PAGE)
+  $('verMas').hidden = quedan <= 0
+  $('verMas').textContent = 'Ver más autos (' + nro(quedan) + ')'
 }
 
 // Foto real rota (link caído o Drive sin permiso): pasa a la genérica con el aviso
@@ -704,7 +718,14 @@ $('kms').addEventListener('click', function (e) { var b = e.target.closest('.pil
 $('orden').addEventListener('change', function () { set({}, true) })
 $('activos').addEventListener('click', function (e) { var b = e.target.closest('[data-quitar]'); if (!b) return; var c = {}; c[b.dataset.quitar] = b.dataset.quitar === 'fotos' ? false : ''; set(c, true) })
 $('limpiar').addEventListener('click', function () { set({ q: '', marca: '', modelo: '', desde: '', hasta: '', km: '', fotos: false }, true) })
-$('verMas').addEventListener('click', function () { shown += PAGE; pintar() })
+function irPagina(n) {
+  pagina = n; pintar()
+  // Llevar al comienzo de los resultados para ver los nuevos de arriba hacia abajo
+  var y = document.querySelector('.res-h').getBoundingClientRect().top + scrollY - 100
+  scrollTo({ top: y, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}
+$('verMas').addEventListener('click', function () { irPagina(pagina + 1) })
+$('verAnt').addEventListener('click', function () { irPagina(Math.max(0, pagina - 1)) })
 $('grid').addEventListener('click', function (e) {
   var c = e.target.closest('.car'); if (!c || e.metaKey || e.ctrlKey) return
   e.preventDefault(); abrir(+c.dataset.id)
