@@ -155,6 +155,8 @@ module.exports = function (app, pool) {
     .then(() => pool.query(`ALTER TABLE market_fotos ADD COLUMN IF NOT EXISTS estado TEXT DEFAULT 'pendiente'`))
     .then(() => pool.query(`ALTER TABLE market_fotos ADD COLUMN IF NOT EXISTS motivo TEXT`))
     .then(() => pool.query(`ALTER TABLE market_fotos ADD COLUMN IF NOT EXISTS intentos INT DEFAULT 0`))
+    // Ángulo de la foto (frente, costado, atrás, interior...): la del frente va siempre de portada
+    .then(() => pool.query(`ALTER TABLE market_fotos ADD COLUMN IF NOT EXISTS vista TEXT`))
     .catch(e => console.error('Market fotos WA:', e.message))
   pool.query(`CREATE TABLE IF NOT EXISTS market_ref (
       clave TEXT PRIMARY KEY, fotos TEXT DEFAULT '[]', descartadas TEXT DEFAULT '[]', buscado_en TIMESTAMP DEFAULT NOW())`)
@@ -215,8 +217,11 @@ module.exports = function (app, pool) {
   }
 
   // Fotos de WhatsApp agrupadas por teléfono: { '3511234567': [id, id, ...] }
+  // Orden de las fotos del cliente: primero el frente (portada), después costados, atrás, interior y el resto
+  const ORDEN_VISTA = `CASE vista WHEN 'frente' THEN 0 WHEN 'costado' THEN 1 WHEN 'atras' THEN 2 WHEN 'interior' THEN 3
+    WHEN 'tablero' THEN 4 WHEN 'motor' THEN 5 WHEN 'baul' THEN 6 WHEN 'detalle' THEN 7 ELSE 8 END`
   async function fotosWA() {
-    const r = await pool.query(`SELECT id, telefono FROM market_fotos WHERE estado='ok' ORDER BY id`)
+    const r = await pool.query(`SELECT id, telefono FROM market_fotos WHERE estado='ok' ORDER BY telefono, ${ORDEN_VISTA}, id`)
     const m = {}
     for (const x of r.rows) (m[x.telefono] = m[x.telefono] || []).push(x.id)
     return m
@@ -296,7 +301,11 @@ module.exports = function (app, pool) {
   //   GEMINI_API_KEY             alternativa si no hay ANTHROPIC_API_KEY
   const filtroActivo = () => process.env.MARKET_FILTRO !== '0'
   const PROMPT_FILTRO = 'Sos el filtro de fotos de una concesionaria de autos. Mirá la imagen y respondé SOLO un JSON, sin texto extra: ' +
-    '{"vehiculo":true|false,"tipo":"exterior|interior|motor|tablero|baul|detalle|documento|persona|captura|otro","motivo":"pocas palabras en español"}. ' +
+    '{"vehiculo":true|false,"tipo":"exterior|interior|motor|tablero|baul|detalle|documento|persona|captura|otro",' +
+    '"vista":"frente|costado|atras|interior|tablero|motor|baul|detalle|otro","motivo":"pocas palabras en español"}. ' +
+    '"vista" es desde dónde está sacada: "frente" si se ve la trompa del vehículo (de frente o tres cuartos de frente, con los faros delanteros y la parrilla), ' +
+    '"costado" si se ve de lado, "atras" si se ve la cola (de atrás o tres cuartos de atrás, con las luces traseras), "interior" asientos o habitáculo, ' +
+    '"tablero" volante, tablero u odómetro, "motor", "baul", "detalle" un primer plano de una parte, "otro" si no es un vehículo. ' +
     '"vehiculo":true SOLO si la foto muestra de forma clara un auto, camioneta, utilitario o moto (o una parte: interior, tablero, motor, baúl, ruedas, ' +
     'detalle de carrocería, odómetro) y no hay nada inapropiado. "vehiculo":false si el protagonista es una persona o selfie, un documento (DNI, cédula, título, ' +
     'papeles, recibos), una captura de pantalla o chat, un meme, un producto, un animal, un paisaje o lugar sin vehículo, ' +
@@ -305,7 +314,9 @@ module.exports = function (app, pool) {
     const m = String(t || '').match(/\{[\s\S]*\}/)
     if (!m) throw new Error('respuesta sin JSON')
     const j = JSON.parse(m[0])
-    return { vehiculo: j.vehiculo === true || j.vehiculo === 'true', tipo: String(j.tipo || ''), motivo: String(j.motivo || '').slice(0, 120) }
+    const VISTAS = ['frente', 'costado', 'atras', 'interior', 'tablero', 'motor', 'baul', 'detalle', 'otro']
+    const vista = String(j.vista || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
+    return { vehiculo: j.vehiculo === true || j.vehiculo === 'true', tipo: String(j.tipo || ''), vista: VISTAS.includes(vista) ? vista : 'otro', motivo: String(j.motivo || '').slice(0, 120) }
   }
   async function clasificar(buf, mime) {
     if (buf.length > 4.5 * 1024 * 1024) return { revisar: true, motivo: 'foto muy pesada para la IA: revisar a mano' }
@@ -341,7 +352,7 @@ module.exports = function (app, pool) {
     try {
       const v = await clasificar(r.rows[0].data, r.rows[0].mime)
       const estado = v.revisar ? 'revisar' : v.vehiculo ? 'ok' : 'rechazada'
-      await pool.query(`UPDATE market_fotos SET estado=$2, motivo=$3 WHERE id=$1`, [id, estado, (v.tipo ? v.tipo + ': ' : '') + (v.motivo || '')])
+      await pool.query(`UPDATE market_fotos SET estado=$2, motivo=$3, vista=$4 WHERE id=$1`, [id, estado, (v.tipo ? v.tipo + ': ' : '') + (v.motivo || ''), v.vista || null])
       if (estado === 'rechazada') console.log(`🚫 Market: foto ${id} rechazada (${v.tipo}: ${v.motivo})`)
       return estado
     } catch (e) {
@@ -360,6 +371,16 @@ module.exports = function (app, pool) {
       const r = await pool.query(`SELECT id FROM market_fotos WHERE estado='pendiente' ORDER BY id LIMIT 8`)
       for (const x of r.rows) { await revisarFoto(x.id); await new Promise(z => setTimeout(z, 600)) }
       if (r.rows.length) console.log(`🔎 Market: revisadas ${r.rows.length} foto(s) pendientes`)
+      // Fotos publicadas de antes, sin ángulo: se les pone el ángulo (sin cambiar si se publican o no)
+      const sv = await pool.query(`SELECT id, mime, data FROM market_fotos WHERE estado='ok' AND vista IS NULL ORDER BY id LIMIT 8`)
+      for (const x of sv.rows) {
+        try {
+          const v = await clasificar(x.data, x.mime)
+          await pool.query(`UPDATE market_fotos SET vista=$2 WHERE id=$1`, [x.id, v.revisar ? 'otro' : (v.vista || 'otro')])
+        } catch (e) { console.error('Market vista', x.id, e.message) }   // queda sin ángulo y se reintenta en la próxima vuelta
+        await new Promise(z => setTimeout(z, 600))
+      }
+      if (sv.rows.length) console.log(`📐 Market: ángulo puesto a ${sv.rows.length} foto(s) (el frente va de portada)`)
     } catch (e) { console.error('Market revisarPendientes:', e.message) } finally { revisando = false }
   }
   setTimeout(revisarPendientes, 20000)
