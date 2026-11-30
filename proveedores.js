@@ -2,23 +2,25 @@
 //  LISTAS DE PROVEEDORES -> stock de Ruthina + Tutu Market
 //
 //  Página de admin: /proveedores  (pide MARKET_KEY)
-//  1. Se sube la lista (CSV o Excel) y se confirma: se BORRA COMPLETA la lista anterior
-//     (todos los autos con origen 'proveedor' y sus fotos) y se cargan los autos nuevos.
-//  2. Se suben los ZIP de fotos (uno o varios, cuando sea): cada foto se une a su auto
-//     por la referencia que aparece en la carpeta o en el nombre del archivo.
+//  Pueden convivir VARIAS listas. Cada lista se identifica por su nombre (stock.proveedor).
+//  1. Se sube la lista (CSV o Excel) con un nombre. Si ya existe una lista con ese nombre,
+//     los autos se AGREGAN a esa lista (las referencias que ya estaban no se duplican). Nunca se borra nada al subir.
+//  2. Se suben los ZIP de fotos eligiendo la lista: cada foto se une a su auto por la referencia
+//     que aparece en la carpeta o en el nombre del archivo.
+//  3. Una lista se borra SOLO desde "Borrar lista", eligiéndola y escribiendo su nombre exacto.
 //  Cada auto conserva la referencia del proveedor (stock.ref_proveedor): se ve en el market
 //  y se busca en Ruthina escribiendo solo ese número (buscarEnStock y /referencia).
 //
 //  Solo para listas que el proveedor autorizó a publicar. Se descartan las filas copiadas
 //  de Mercado Libre (referencias MLA..., links o fotos de mercadolibre / mlstatic).
 //
-//    POST /api/proveedor/iniciar   {proveedor, autorizado:true}          -> borra la lista anterior
-//    POST /api/proveedor/autos     {proveedor, autos:[...]} (de a 500)    -> carga autos
-//    POST /api/proveedor/fotos     {items:[{ref, orden, base64}]}         -> carga fotos
-//    GET  /api/proveedor/estado                                           -> cuántos autos y fotos hay
-//    GET  /api/proveedor/refs                                             -> referencias cargadas
-//    GET  /api/proveedor/ref/:ref                                         -> un auto completo (con precio)
-//    GET  /api/proveedor/foto/:id                                         -> sirve una foto (público)
+//    GET  /api/proveedor/listas                                      -> listas cargadas (nombre, autos, fotos, fecha)
+//    POST /api/proveedor/autos     {proveedor, autorizado, autos:[...]} (de a 500) -> agrega autos a esa lista
+//    POST /api/proveedor/fotos     {lista, items:[{ref, orden, base64}]} -> carga fotos
+//    GET  /api/proveedor/refs?lista=                                 -> referencias de una lista
+//    POST /api/proveedor/borrar    {lista, confirmar}                -> borra esa lista (confirmar = nombre exacto)
+//    GET  /api/proveedor/ref/:ref                                    -> un auto completo (con precio)
+//    GET  /api/proveedor/foto/:id                                    -> sirve una foto (público)
 //  Todas menos /foto piden el header x-market-key.
 // ═══════════════════════════════════════════════════════════════════════════
 const path = require('path')
@@ -58,24 +60,37 @@ module.exports = function (app, pool) {
   app.get('/proveedores', (req, res) => res.sendFile(path.join(__dirname, 'public', 'proveedores.html')))
   app.get('/referencia', (req, res) => res.sendFile(path.join(__dirname, 'public', 'referencia.html')))
 
-  // 1) Nueva lista: borra COMPLETA la anterior (autos y fotos del proveedor)
-  app.post('/api/proveedor/iniciar', async (req, res) => {
+  // Listas cargadas
+  app.get('/api/proveedor/listas', async (req, res) => {
     if (!guard(req, res)) return
     try {
       await listo
-      const proveedor = limpio(req.body && req.body.proveedor, 80)
-      if (!proveedor) return res.status(400).json({ error: 'Falta el nombre del proveedor' })
-      if (!(req.body && req.body.autorizado === true)) return res.status(400).json({ error: 'Falta confirmar que el proveedor autorizó publicar sus autos y fotos' })
+      const r = await pool.query(`SELECT s.proveedor AS nombre, COUNT(DISTINCT s.id)::int AS autos, MAX(s.created_at) AS cargada,
+          COUNT(DISTINCT f.stock_id)::int AS autos_con_fotos, COUNT(f.id)::int AS fotos
+        FROM stock s LEFT JOIN proveedor_fotos f ON f.stock_id = s.id
+        WHERE s.origen='proveedor' GROUP BY s.proveedor ORDER BY MAX(s.created_at) DESC`)
+      res.json({ listas: r.rows })
+    } catch (e) { res.status(500).json({ error: e.message }) }
+  })
+
+  // Borrar UNA lista: hay que mandar su nombre exacto dos veces (elegida y escrita)
+  app.post('/api/proveedor/borrar', async (req, res) => {
+    if (!guard(req, res)) return
+    try {
+      await listo
+      const lista = String((req.body && req.body.lista) || '')
+      if (!lista || req.body.confirmar !== lista) return res.status(400).json({ error: 'Para borrar hay que escribir el nombre exacto de la lista' })
       const client = await pool.connect()
       try {
         await client.query('BEGIN')
-        const f = await client.query(`DELETE FROM proveedor_fotos WHERE stock_id IN (SELECT id FROM stock WHERE origen='proveedor')`)
-        const a = await client.query(`DELETE FROM stock WHERE origen='proveedor'`)
+        const f = await client.query(`DELETE FROM proveedor_fotos WHERE stock_id IN (SELECT id FROM stock WHERE origen='proveedor' AND proveedor=$1)`, [lista])
+        const a = await client.query(`DELETE FROM stock WHERE origen='proveedor' AND proveedor=$1`, [lista])
         await client.query('COMMIT')
-        console.log(`[PROVEEDOR] Lista nueva de "${proveedor}": se borraron ${a.rowCount} autos y ${f.rowCount} fotos de la lista anterior`)
+        if (!a.rowCount) return res.status(404).json({ error: 'No hay ninguna lista con ese nombre' })
+        console.log(`[PROVEEDOR] Lista "${lista}" borrada: ${a.rowCount} autos y ${f.rowCount} fotos`)
         res.json({ ok: true, autos_borrados: a.rowCount, fotos_borradas: f.rowCount })
       } catch (e) { await client.query('ROLLBACK'); throw e } finally { client.release() }
-    } catch (e) { console.error('[PROVEEDOR] iniciar:', e.message); res.status(500).json({ error: e.message }) }
+    } catch (e) { console.error('[PROVEEDOR] borrar:', e.message); res.status(500).json({ error: e.message }) }
   })
 
   // 2) Autos de la lista (en tandas)
@@ -84,6 +99,8 @@ module.exports = function (app, pool) {
     try {
       await listo
       const proveedor = limpio(req.body && req.body.proveedor, 80)
+      if (!proveedor) return res.status(400).json({ error: 'Falta el nombre de la lista' })
+      if (!(req.body && req.body.autorizado === true)) return res.status(400).json({ error: 'Falta confirmar que el proveedor autorizó publicar sus autos y fotos' })
       const autos = Array.isArray(req.body && req.body.autos) ? req.body.autos.slice(0, 1000) : []
       let insertados = 0, descartados_ml = 0, incompletos = 0, repetidos = 0
       const filas = []
@@ -101,9 +118,9 @@ module.exports = function (app, pool) {
           'Disponible', `Proveedor ${proveedor} · ref ${ref}`, 'proveedor', limpio(a.ubicacion, 120) || `Proveedor: ${proveedor}`,
           ref, proveedor, limpio(a.descripcion, 3000), JSON.stringify(urls.slice(0, MAX_FOTOS))])
       }
-      // No duplicar referencias que ya se cargaron en otra tanda de la misma lista
+      // No duplicar referencias que ya están en esta misma lista (otra tanda o una carga anterior con el mismo nombre)
       if (filas.length) {
-        const ya = await pool.query(`SELECT UPPER(ref_proveedor) AS r FROM stock WHERE origen='proveedor' AND UPPER(ref_proveedor) = ANY($1)`, [filas.map(f => f[12])])
+        const ya = await pool.query(`SELECT UPPER(ref_proveedor) AS r FROM stock WHERE origen='proveedor' AND proveedor=$2 AND UPPER(ref_proveedor) = ANY($1)`, [filas.map(f => f[12]), proveedor])
         const existentes = new Set(ya.rows.map(x => x.r))
         const nuevas = filas.filter(f => !existentes.has(f[12]))
         repetidos += filas.length - nuevas.length
@@ -125,12 +142,14 @@ module.exports = function (app, pool) {
     if (!guard(req, res)) return
     try {
       await listo
+      const lista = String((req.body && req.body.lista) || '')
+      if (!lista) return res.status(400).json({ error: 'Falta elegir la lista de las fotos' })
       const items = Array.isArray(req.body && req.body.items) ? req.body.items.slice(0, 20) : []
       const refs = [...new Set(items.map(i => normRef(i.ref)).filter(Boolean))]
       const m = {}
       if (refs.length) {
         const r = await pool.query(`SELECT s.id, UPPER(s.ref_proveedor) AS ref, (SELECT COUNT(*)::int FROM proveedor_fotos f WHERE f.stock_id=s.id) AS n
-          FROM stock s WHERE s.origen='proveedor' AND UPPER(s.ref_proveedor) = ANY($1)`, [refs])
+          FROM stock s WHERE s.origen='proveedor' AND s.proveedor=$2 AND UPPER(s.ref_proveedor) = ANY($1)`, [refs, lista])
         for (const x of r.rows) m[x.ref] = x
       }
       let guardadas = 0, sin_auto = 0, tope = 0, invalidas = 0
@@ -165,7 +184,7 @@ module.exports = function (app, pool) {
     if (!guard(req, res)) return
     try {
       await listo
-      const r = await pool.query(`SELECT UPPER(ref_proveedor) AS r FROM stock WHERE origen='proveedor'`)
+      const r = await pool.query(`SELECT UPPER(ref_proveedor) AS r FROM stock WHERE origen='proveedor' AND proveedor=$1`, [String(req.query.lista || '')])
       res.json({ refs: r.rows.map(x => x.r) })
     } catch (e) { res.status(500).json({ error: e.message }) }
   })

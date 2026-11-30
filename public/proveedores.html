@@ -74,15 +74,18 @@ input[type=file]{font:inherit;width:100%;padding:12px;border:2px dashed var(--li
   </section>
 
   <section class="card" id="cEstado" hidden>
-    <h2>Lista cargada hoy</h2>
-    <div class="estado" id="estado"></div>
+    <h2>Listas cargadas</h2>
+    <p class="sub">Pueden convivir varias listas. Subir una lista nueva no borra ninguna: se borran solo desde "Borrar una lista", más abajo.</p>
+    <div class="prev" id="listas"></div>
   </section>
 
   <section class="card" id="cLista" hidden>
-    <h2><span class="paso">1</span>Subir la lista nueva</h2>
-    <p class="sub">CSV o Excel. Al confirmar se <b>borra completa la lista anterior</b> (todos sus autos y fotos) y se cargan estos autos con su número de referencia.</p>
-    <label class="f" for="prov">Proveedor</label>
-    <input type="text" id="prov" placeholder="Nombre del proveedor" maxlength="80">
+    <h2><span class="paso">1</span>Subir una lista</h2>
+    <p class="sub">CSV o Excel. Ponele un nombre a la lista (por ejemplo el proveedor y la fecha). Si el nombre ya existe, los autos se <b>agregan</b> a esa lista sin repetir referencias. No se borra nada.</p>
+    <label class="f" for="prov">Nombre de la lista</label>
+    <input type="text" id="prov" placeholder="Ej: Proveedor García diciembre" maxlength="80" list="dlListas">
+    <datalist id="dlListas"></datalist>
+    <div id="provMsg"></div>
     <label class="f" for="archivo">Archivo de la lista</label>
     <input type="file" id="archivo" accept=".csv,.xlsx,.xls">
     <div id="mapeo" hidden>
@@ -91,7 +94,6 @@ input[type=file]{font:inherit;width:100%;padding:12px;border:2px dashed var(--li
       <div id="resumen"></div>
       <div class="prev" id="prev"></div>
       <label class="chk"><input type="checkbox" id="autorizo"> <span>El proveedor autorizó a Tutu a publicar estos autos, sus descripciones y sus fotos.</span></label>
-      <label class="chk"><input type="checkbox" id="reemplazo"> <span>Entiendo que se borra completa la lista anterior del proveedor.</span></label>
       <button class="btn btn-go" id="cargar" disabled>Cargar lista</button>
       <div class="barra" id="b1" hidden><i></i></div>
       <div class="log" id="l1"></div>
@@ -101,10 +103,23 @@ input[type=file]{font:inherit;width:100%;padding:12px;border:2px dashed var(--li
   <section class="card" id="cFotos" hidden>
     <h2><span class="paso">2</span>Subir las fotos (ZIP)</h2>
     <p class="sub">Podés elegir varios ZIP juntos o de a uno, ahora o más tarde. Cada foto se une al auto cuya referencia aparece en la carpeta o en el nombre del archivo (por ejemplo <code>fotos/4521/4521_1.jpg</code>). Se achican para la web antes de subir. Máximo 8 por auto.</p>
+    <label class="f" for="listaFotos">Lista a la que van las fotos</label>
+    <select id="listaFotos"></select>
+    <label class="f" for="zips">Archivos ZIP</label>
     <input type="file" id="zips" accept=".zip" multiple>
     <button class="btn btn-go" id="subirFotos" disabled>Subir fotos</button>
     <div class="barra" id="b2" hidden><i></i></div>
     <div class="log" id="l2"></div>
+  </section>
+  <section class="card" id="cBorrar" hidden>
+    <h2><span class="paso" style="background:var(--rojo)">3</span>Borrar una lista</h2>
+    <p class="sub">Borra todos los autos y fotos de la lista elegida, en Ruthina y en el market. No se puede deshacer.</p>
+    <label class="f" for="listaBorrar">Lista</label>
+    <select id="listaBorrar"></select>
+    <label class="f" for="confBorrar">Para confirmar, escribí el nombre exacto de la lista</label>
+    <input type="text" id="confBorrar" autocomplete="off">
+    <button class="btn" id="borrar" style="background:var(--rojo);color:#fff" disabled>Borrar lista</button>
+    <div id="lBorrar"></div>
   </section>
 </main>
 
@@ -143,18 +158,32 @@ function entrar() {
   KEY = $('clave').value.trim() || KEY
   api('/api/proveedor/estado').then(function (e) {
     try { sessionStorage.setItem('marketKey', KEY) } catch (x) {}
-    $('cClave').hidden = true; $('cEstado').hidden = false; $('cLista').hidden = false; $('cFotos').hidden = false
-    mostrarEstado(e)
+    $('cClave').hidden = true; $('cEstado').hidden = false; $('cLista').hidden = false; $('cFotos').hidden = false; $('cBorrar').hidden = false
+    cargarListas()
   }).catch(function (e) { aviso($('claveMsg'), 'mal', e.message) })
 }
-function mostrarEstado(e) {
-  $('estado').innerHTML =
-    '<div class="dato"><small>Proveedor</small><b>' + esc(e.proveedor || '—') + '</b></div>' +
-    '<div class="dato"><small>Autos</small><b>' + n(e.autos) + '</b></div>' +
-    '<div class="dato"><small>Autos con fotos</small><b>' + n(e.autos_con_fotos) + '</b></div>' +
-    '<div class="dato"><small>Fotos</small><b>' + n(e.fotos) + '</b></div>' +
-    '<div class="dato"><small>Cargada</small><b style="font-size:15px">' + (e.cargada ? new Date(e.cargada).toLocaleString('es-AR') : '—') + '</b></div>'
-  if (e.proveedor && !$('prov').value) $('prov').value = e.proveedor
+var LISTAS = []
+function cargarListas() {
+  return api('/api/proveedor/listas').then(function (d) {
+    LISTAS = d.listas || []
+    $('listas').innerHTML = LISTAS.length
+      ? '<table><tr><th>Lista</th><th>Autos</th><th>Con fotos</th><th>Fotos</th><th>Última carga</th></tr>' + LISTAS.map(function (l) {
+          return '<tr><td><b>' + esc(l.nombre) + '</b></td><td>' + n(l.autos) + '</td><td>' + n(l.autos_con_fotos) + '</td><td>' + n(l.fotos) + '</td><td>' + (l.cargada ? new Date(l.cargada).toLocaleString('es-AR') : '') + '</td></tr>'
+        }).join('') + '</table>'
+      : '<div class="aviso info" style="margin:12px">Todavía no hay listas cargadas.</div>'
+    var opts = LISTAS.map(function (l) { return '<option value="' + esc(l.nombre) + '">' + esc(l.nombre) + ' (' + n(l.autos) + ' autos)</option>' }).join('')
+    var selF = $('listaFotos').value, selB = $('listaBorrar').value
+    $('listaFotos').innerHTML = opts || '<option value="">No hay listas</option>'
+    $('listaBorrar').innerHTML = '<option value="">Elegí una lista</option>' + opts
+    if (selF && LISTAS.some(function (l) { return l.nombre === selF })) $('listaFotos').value = selF
+    if (selB && LISTAS.some(function (l) { return l.nombre === selB })) $('listaBorrar').value = selB
+    $('dlListas').innerHTML = LISTAS.map(function (l) { return '<option value="' + esc(l.nombre) + '">' }).join('')
+    avisoNombre(); habBorrar()
+  })
+}
+function avisoNombre() {
+  var v = $('prov').value.trim(), l = LISTAS.find(function (x) { return x.nombre === v })
+  $('provMsg').innerHTML = l ? '<div class="aviso info">Ya existe esta lista (' + n(l.autos) + ' autos): los autos nuevos se <b>agregan</b> y las referencias que ya están no se repiten.</div>' : ''
 }
 $('entrar').onclick = entrar
 $('clave').addEventListener('keydown', function (e) { if (e.key === 'Enter') entrar() })
@@ -230,27 +259,27 @@ function armar() {
     autosListos.slice(0, 8).map(function (a) { return '<tr>' + cols.map(function (c) { return '<td>' + esc(a[c]) + '</td>' }).join('') + '<td>' + a.fotos.length + '</td></tr>' }).join('') + '</table>' : ''
   habilitar()
 }
-function habilitar() { $('cargar').disabled = !(autosListos.length && $('prov').value.trim() && $('autorizo').checked && $('reemplazo').checked) }
-;['prov', 'autorizo', 'reemplazo'].forEach(function (id) { $(id).addEventListener(id === 'prov' ? 'input' : 'change', habilitar) })
+function habilitar() { $('cargar').disabled = !(autosListos.length && $('prov').value.trim() && $('autorizo').checked) }
+$('prov').addEventListener('input', function () { avisoNombre(); habilitar() })
+$('autorizo').addEventListener('change', habilitar)
 
 $('cargar').onclick = async function () {
   var btn = this; btn.disabled = true
   var prov = $('prov').value.trim(), barra = $('b1'), log = $('l1')
   barra.hidden = false
   try {
-    var ini = await api('/api/proveedor/iniciar', { method: 'POST', body: JSON.stringify({ proveedor: prov, autorizado: true }) })
-    log.textContent = 'Lista anterior borrada: ' + n(ini.autos_borrados) + ' autos y ' + n(ini.fotos_borradas) + ' fotos. Cargando…'
+    log.textContent = 'Cargando…'
     var tot = { insertados: 0, descartados_ml: 0, incompletos: 0, repetidos: 0 }
     for (var i = 0; i < autosListos.length; i += 500) {
-      var r = await api('/api/proveedor/autos', { method: 'POST', body: JSON.stringify({ proveedor: prov, autos: autosListos.slice(i, i + 500) }) })
+      var r = await api('/api/proveedor/autos', { method: 'POST', body: JSON.stringify({ proveedor: prov, autorizado: true, autos: autosListos.slice(i, i + 500) }) })
       for (var k in tot) tot[k] += r[k] || 0
       barra.firstChild.style.width = Math.round(Math.min(i + 500, autosListos.length) / autosListos.length * 100) + '%'
       log.textContent = 'Cargados ' + n(tot.insertados) + ' de ' + n(autosListos.length) + '…'
     }
     refsServidor = null
-    aviso(log, 'ok', '<b>Lista cargada:</b> ' + n(tot.insertados) + ' autos.' + (tot.repetidos ? ' ' + n(tot.repetidos) + ' referencias repetidas se cargaron una sola vez.' : '') + (tot.descartados_ml ? ' ' + n(tot.descartados_ml) + ' descartados por ser de Mercado Libre.' : '') + ' Ahora subí los ZIP de fotos en el paso 2.')
-    api('/api/proveedor/estado').then(mostrarEstado)
-  } catch (e) { aviso(log, 'mal', 'Se cortó la carga: ' + esc(e.message) + '. Podés volver a cargar la lista: se reemplaza completa.') }
+    aviso(log, 'ok', '<b>Lista "' + esc(prov) + '":</b> se agregaron ' + n(tot.insertados) + ' autos.' + (tot.repetidos ? ' ' + n(tot.repetidos) + ' referencias ya estaban en la lista o venían repetidas y no se duplicaron.' : '') + (tot.descartados_ml ? ' ' + n(tot.descartados_ml) + ' descartados por ser de Mercado Libre.' : '') + ' Ahora subí los ZIP de fotos en el paso 2.')
+    cargarListas().then(function () { $('listaFotos').value = prov })
+  } catch (e) { aviso(log, 'mal', 'Se cortó la carga: ' + esc(e.message) + '. Podés volver a subir la misma lista con el mismo nombre: los autos que ya entraron no se repiten.') }
   btn.disabled = false
 }
 
@@ -283,8 +312,10 @@ $('subirFotos').onclick = async function () {
   var btn = this; btn.disabled = true
   var log = $('l2'), barra = $('b2'); barra.hidden = false
   try {
-    if (!refsServidor) refsServidor = new Set((await api('/api/proveedor/refs')).refs)
-    if (!refsServidor.size) throw new Error('Primero cargá la lista (paso 1): no hay autos del proveedor para unir las fotos')
+    var lista = $('listaFotos').value
+    if (!lista) throw new Error('Primero cargá una lista (paso 1) y elegila acá')
+    refsServidor = new Set((await api('/api/proveedor/refs?lista=' + encodeURIComponent(lista))).refs)
+    if (!refsServidor.size) throw new Error('La lista "' + lista + '" no tiene autos para unir las fotos')
     var archivos = Array.from($('zips').files), tot = { guardadas: 0, sin_auto: 0, tope: 0, invalidas: 0, sin_ref: 0, ml: 0 }
     for (var z = 0; z < archivos.length; z++) {
       log.textContent = 'Abriendo ' + archivos[z].name + '…'
@@ -297,12 +328,12 @@ $('subirFotos').onclick = async function () {
         if (REF_ML.test(ref)) { tot.ml++; continue }
         try { lote.push({ ref: ref, orden: ordenDe(e.name), mime: 'image/jpeg', base64: await achicar(await e.async('blob')) }) } catch (x) { tot.invalidas++ }
         if (lote.length >= 10 || i === entradas.length - 1) {
-          if (lote.length) { var r = await api('/api/proveedor/fotos', { method: 'POST', body: JSON.stringify({ items: lote }) }); for (var k in r) if (k in tot) tot[k] += r[k]; lote = [] }
+          if (lote.length) { var r = await api('/api/proveedor/fotos', { method: 'POST', body: JSON.stringify({ lista: lista, items: lote }) }); for (var k in r) if (k in tot) tot[k] += r[k]; lote = [] }
           barra.firstChild.style.width = Math.round(((z + (i + 1) / entradas.length) / archivos.length) * 100) + '%'
           log.textContent = archivos[z].name + ': ' + (i + 1) + ' de ' + entradas.length + ' fotos · ' + n(tot.guardadas) + ' guardadas en total'
         }
       }
-      if (lote.length) { var r2 = await api('/api/proveedor/fotos', { method: 'POST', body: JSON.stringify({ items: lote }) }); for (var k2 in r2) if (k2 in tot) tot[k2] += r2[k2] }
+      if (lote.length) { var r2 = await api('/api/proveedor/fotos', { method: 'POST', body: JSON.stringify({ lista: lista, items: lote }) }); for (var k2 in r2) if (k2 in tot) tot[k2] += r2[k2] }
     }
     barra.firstChild.style.width = '100%'
     aviso(log, tot.guardadas ? 'ok' : 'mal', '<b>' + n(tot.guardadas) + ' fotos guardadas.</b>' +
@@ -310,9 +341,20 @@ $('subirFotos').onclick = async function () {
       (tot.tope ? ' ' + n(tot.tope) + ' no entraron porque el auto ya tenía 8 fotos.' : '') +
       (tot.ml ? ' ' + n(tot.ml) + ' descartadas por ser de Mercado Libre.' : '') +
       (tot.invalidas ? ' ' + n(tot.invalidas) + ' no se pudieron leer.' : ''))
-    api('/api/proveedor/estado').then(mostrarEstado)
+    cargarListas()
   } catch (e) { aviso(log, 'mal', esc(e.message)) }
   btn.disabled = false
+}
+
+// ── Paso 3: borrar una lista (elegida y con el nombre exacto escrito) ──
+function habBorrar() { var v = $('listaBorrar').value; $('borrar').disabled = !(v && $('confBorrar').value === v) }
+$('listaBorrar').addEventListener('change', function () { $('confBorrar').value = ''; habBorrar() })
+$('confBorrar').addEventListener('input', habBorrar)
+$('borrar').onclick = function () {
+  var lista = $('listaBorrar').value, btn = this; btn.disabled = true
+  api('/api/proveedor/borrar', { method: 'POST', body: JSON.stringify({ lista: lista, confirmar: $('confBorrar').value }) })
+    .then(function (r) { aviso($('lBorrar'), 'ok', 'Lista "' + esc(lista) + '" borrada: ' + n(r.autos_borrados) + ' autos y ' + n(r.fotos_borradas) + ' fotos.'); $('confBorrar').value = ''; cargarListas() })
+    .catch(function (e) { aviso($('lBorrar'), 'mal', esc(e.message)); habBorrar() })
 }
 </script>
 </body>
