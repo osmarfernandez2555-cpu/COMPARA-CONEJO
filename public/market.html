@@ -144,7 +144,7 @@ svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .tag-x svg{width:14px;height:14px}
 .tag-x:hover{background:var(--navy-100)}
 
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:16px}
+.grid{overflow-anchor:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:16px}
 .car{background:var(--card);border-radius:var(--r-l);overflow:hidden;box-shadow:var(--sh-1);text-decoration:none;color:inherit;display:flex;flex-direction:column;transition:transform .2s var(--ease),box-shadow .25s var(--ease)}
 .car:hover{transform:translateY(-2px);box-shadow:var(--sh-2)}
 .ph{position:relative;aspect-ratio:4/3;background:var(--navy-50);overflow:hidden}
@@ -520,7 +520,9 @@ function modelos() {
 
 /* ── Estado ⇄ controles ⇄ URL ── */
 function sync() {
-  $('q').value = F.q; $('q2').value = F.q
+  // No reescribir el buscador que se está usando (si no, se pierden los espacios y el cursor salta)
+  if (document.activeElement !== $('q')) $('q').value = F.q
+  if (document.activeElement !== $('q2')) $('q2').value = F.q
   $('fMarca').value = F.marca; $('hMarca').value = F.marca
   modelos()
   $('fDesde').value = F.desde; $('hDesde').value = F.desde; $('fHasta').value = F.hasta
@@ -552,7 +554,7 @@ function set(cambios, sinScroll) {
 }
 function chips() {
   var c = []
-  if (F.q) c.push(['q', '“' + F.q + '”'])
+  if (F.q.trim()) c.push(['q', '“' + F.q.trim() + '”'])
   if (F.marca) c.push(['marca', F.marca])
   if (F.modelo) c.push(['modelo', F.modelo])
   if (F.desde) c.push(['desde', 'Desde ' + F.desde])
@@ -675,7 +677,15 @@ addEventListener('popstate', function () {
 
 /* ── Eventos ── */
 $('finder').addEventListener('submit', function (e) { e.preventDefault(); set({ q: $('q').value.trim(), marca: $('hMarca').value, desde: $('hDesde').value, km: $('hKm').value }) })
-var t2; $('q2').addEventListener('input', function () { clearTimeout(t2); var v = this.value; t2 = setTimeout(function () { set({ q: v.trim() }, true) }, 200) })
+var t2; $('q2').addEventListener('input', function () {
+  clearTimeout(t2); var v = this.value
+  t2 = setTimeout(function () {
+    // La vista queda fija en el comienzo de los resultados mientras escribís: la lista que se achica o se agranda no hace saltar la pantalla
+    var res = document.querySelector('.res'), y = res.getBoundingClientRect().top + scrollY - 100
+    set({ q: v }, true)
+    if (Math.abs(scrollY - y) > 2) scrollTo(0, y)
+  }, 250)
+})
 $('quick').addEventListener('click', function (e) {
   var b = e.target.closest('[data-quick]'); if (!b) return
   var k = b.dataset.quick
