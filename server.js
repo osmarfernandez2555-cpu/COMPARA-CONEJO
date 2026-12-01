@@ -1069,7 +1069,15 @@ app.post('/api/clientes/:id/calificar', async (req, res) => {
     const c = q.rows[0]
     const sexo = (req.body && req.body.sexo) || c.sexo
     if (req.body && req.body.sexo) await pool.query('UPDATE clientes_busqueda SET sexo=$1 WHERE id=$2', [String(req.body.sexo), c.id])
-    const r = await kommoMod.calificarCliente({ clienteId: c.id, nombre: c.nombre, dni: c.dni, sexo, modelo: c.modelo, anio: c.anio, telefono: c.telefono, vendedor: c.vendedor, tiene_garantes: c.tiene_garantes, dni_garante: c.dni_garante, nombre_garante: c.nombre_garante })
+    // Recalificar: se vuelve a consultar todo de cero (aunque ya tenga pedido o resultado) y se limpian los casilleros viejos
+    const forzar = !!(req.body && req.body.forzar)
+    if (forzar) {
+      const tieneGar = /^(si|sí)$/i.test(String(c.tiene_garantes || '')) || !!String(c.dni_garante || '').trim()
+      const cols = ['monto_galicia','monto_bancor','monto_nacion','monto_santander','monto_mg','monto_decreditos','bancos','rechazados']
+      if (tieneGar) cols.push('gar_galicia','gar_bancor','gar_nacion','gar_santander','gar_decreditos','gar_bancos','gar_rechazados')
+      await pool.query('UPDATE clientes_busqueda SET ' + cols.map(x => x + "=''").join(',') + ' WHERE id=$1', [c.id]).catch(e => console.error('[recalificar] limpiar:', e.message))
+    }
+    const r = await kommoMod.calificarCliente({ clienteId: c.id, nombre: c.nombre, dni: c.dni, sexo, modelo: c.modelo, anio: c.anio, telefono: c.telefono, vendedor: c.vendedor, tiene_garantes: c.tiene_garantes, dni_garante: c.dni_garante, nombre_garante: c.nombre_garante, forzar })
     res.json(r)
   } catch (e) { res.status(500).json({ error: e.message }) }
 })

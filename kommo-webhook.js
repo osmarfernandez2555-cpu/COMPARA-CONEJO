@@ -1027,7 +1027,7 @@ function registrarKommo(app, pool, buscarEnStock) {
     if (dni.length < 7) return { ok: false, motivo: 'sin_dni' }
     if (dni.length > 8 && dni.length !== 11) return { ok: false, motivo: 'dni_invalido' }
     // no repetir: si esta tarjeta ya tiene un pedido de calificación, no se abre otro
-    if (p.clienteId) {
+    if (p.clienteId && !p.forzar) {
       const ex = await pool.query(`SELECT id, estado FROM calificaciones_kommo WHERE cliente_id=$1 AND COALESCE(rol,'titular')='titular' ORDER BY created_at DESC LIMIT 1`, [p.clienteId])
       if (ex.rows.length) return { ok: true, ya_existia: true, solicitud_id: ex.rows[0].id }
     }
@@ -1042,7 +1042,7 @@ function registrarKommo(app, pool, buscarEnStock) {
       }
       cuil = cuilDesdeDni(dni, sexo)
     }
-    const reus = await reusarResuelta(cuil, p.clienteId, 'titular').catch(e => { console.error('[auto-calificar] reutilizar:', e.message); return null })
+    const reus = p.forzar ? null : await reusarResuelta(cuil, p.clienteId, 'titular').catch(e => { console.error('[auto-calificar] reutilizar:', e.message); return null })
     if (reus) return { ok: true, reutilizada: true, solicitud_id: reus.id, cuil }
     const r = await procesarPedido({
       cuil, auto: p.modelo || '', anio: p.anio || '', nombre: p.nombre || '', telefono: p.telefono || '',
@@ -1075,11 +1075,11 @@ function registrarKommo(app, pool, buscarEnStock) {
       }
       cuil = cuilDesdeDni(dni, sexo)
     }
-    if (p.clienteId) {
+    if (p.clienteId && !p.forzar) {
       const ex = await pool.query(`SELECT id FROM calificaciones_kommo WHERE cliente_id=$1 AND rol='garante' AND cuil=$2 LIMIT 1`, [p.clienteId, cuil])
       if (ex.rows.length) return { ok: true, ya_existia: true, solicitud_id: ex.rows[0].id }
     }
-    const reusG = await reusarResuelta(cuil, p.clienteId, 'garante').catch(e => { console.error('[auto-calificar] reutilizar garante:', e.message); return null })
+    const reusG = p.forzar ? null : await reusarResuelta(cuil, p.clienteId, 'garante').catch(e => { console.error('[auto-calificar] reutilizar garante:', e.message); return null })
     if (reusG) {
       if (p.clienteId) await pool.query(`UPDATE clientes_busqueda SET gar_cuil=$1 WHERE id=$2`, [cuil, p.clienteId]).catch(() => {})
       return { ok: true, reutilizada: true, solicitud_id: reusG.id, cuil }
