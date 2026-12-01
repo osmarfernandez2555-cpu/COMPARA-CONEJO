@@ -159,6 +159,7 @@ module.exports = function (app, pool, prov) {
     .then(() => pool.query(`ALTER TABLE market_fotos ADD COLUMN IF NOT EXISTS vista TEXT`))
     // A qué auto del stock pertenece la foto (un mismo cliente puede cargar varios autos)
     .then(() => pool.query(`ALTER TABLE market_fotos ADD COLUMN IF NOT EXISTS stock_id INT`))
+    .then(() => pool.query(`ALTER TABLE stock ADD COLUMN IF NOT EXISTS descripcion TEXT DEFAULT ''`))
     .catch(e => console.error('Market fotos WA:', e.message))
   pool.query(`CREATE TABLE IF NOT EXISTS market_ref (
       clave TEXT PRIMARY KEY, fotos TEXT DEFAULT '[]', descartadas TEXT DEFAULT '[]', buscado_en TIMESTAMP DEFAULT NOW())`)
@@ -260,7 +261,8 @@ module.exports = function (app, pool, prov) {
       tipo: esMoto(row.marca, row.modelo, row.version) ? 'moto' : 'auto',
       nuevo: row.created_at ? (Date.now() - new Date(row.created_at).getTime()) < 7 * 864e5 : false,
       referencia: row.ref_proveedor || String(row.id), // la que se busca en Ruthina
-      descripcion: row.origen === 'proveedor' ? String(row.descripcion || '').slice(0, 1500) : ''
+      // Descripción pública: la de proveedores y la que arma ARA con lo que contó el dueño (sin precio ni datos personales)
+      descripcion: row.origen === 'proveedor' || row.origen === 'ara' ? String(row.descripcion || '').slice(0, 1500) : ''
     }
   }
 
@@ -446,20 +448,22 @@ module.exports = function (app, pool, prov) {
       const tel = telNorm(b.telefono)
       if (tel.length < 8) return res.status(400).json({ error: 'Falta el teléfono' })
       if (!b.modelo) return res.status(400).json({ error: 'Falta el modelo' })
+      // La descripción es pública: se le sacan números de teléfono y montos por si se coló alguno
+      const desc = String(b.descripcion || '').replace(/(\+?\d[\d\s-]{6,}\d)/g, '').replace(/(u\$s|usd|\$)\s*[\d.,]+(\s*(mil|millones?|k))?/gi, '').replace(/[ \t]+/g, ' ').trim().slice(0, 1500)
       const v = [b.marca || 'Sin especificar', b.modelo, b.version || '', String(b.anio || ''), Number(b.km) || 0, b.color || '',
-        String(b.precio || ''), b.moneda === 'USD' ? 'USD' : 'ARS', b.notas || '', b.ubicacion || '', String(b.telefono || tel)]
+        String(b.precio || ''), b.moneda === 'USD' ? 'USD' : 'ARS', b.notas || '', b.ubicacion || '', String(b.telefono || tel), desc]
       const id = parseInt(b.stock_id) || 0
       if (id) {
         // Lo que viene vacío (o km en 0) no pisa lo que ya estaba cargado
         const u = await pool.query(`UPDATE stock SET marca=CASE WHEN $1 NOT IN ('','Sin especificar') THEN $1 ELSE marca END, modelo=COALESCE(NULLIF($2,''),modelo),
           version=COALESCE(NULLIF($3,''),version), anio=COALESCE(NULLIF($4,''),anio), km=CASE WHEN $5 > 0 THEN $5 ELSE km END, color=COALESCE(NULLIF($6,''),color),
           precio=COALESCE(NULLIF($7,''),precio), moneda=CASE WHEN $7 <> '' THEN $8 ELSE moneda END, notas=COALESCE(NULLIF($9,''),notas),
-          ubicacion=COALESCE(NULLIF($10,''),ubicacion), telefono=$11, updated_at=NOW() WHERE id=$12 AND RIGHT(regexp_replace(COALESCE(telefono,''),'\\D','','g'),10)=$13
+          ubicacion=COALESCE(NULLIF($10,''),ubicacion), telefono=$11, descripcion=COALESCE(NULLIF($12,''),descripcion), updated_at=NOW() WHERE id=$13 AND RIGHT(regexp_replace(COALESCE(telefono,''),'\\D','','g'),10)=$14
           AND COALESCE(estado,'') !~* 'vendid|baja' RETURNING id`, [...v, id, tel])
         if (u.rowCount) return res.json({ ok: true, id, accion: 'actualizado' })
       }
-      const r = await pool.query(`INSERT INTO stock (marca, modelo, version, anio, km, color, precio, moneda, notas, ubicacion, telefono, estado, origen)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'A revisar','ara') RETURNING id`, v)
+      const r = await pool.query(`INSERT INTO stock (marca, modelo, version, anio, km, color, precio, moneda, notas, ubicacion, telefono, descripcion, estado, origen)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'A revisar','ara') RETURNING id`, v)
       res.json({ ok: true, id: r.rows[0].id, accion: 'guardado' })
     } catch (e) { console.error('Market auto-wa:', e.message); res.status(500).json({ error: e.message }) }
   })
