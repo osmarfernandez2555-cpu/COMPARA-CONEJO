@@ -1007,6 +1007,38 @@ async function buscarMatchesClientes(autos) {
 }
 
 // ── Clientes busqueda: leer ──────────────────────────────────
+// Cantidad de matches en stock de todos los clientes en UNA sola consulta (antes la página pedía uno por uno y tardaba)
+app.get('/api/clientes/matches', async (req, res) => {
+  try {
+    const r = await pool.query(`SELECT DISTINCT ON (LOWER(nombre), LOWER(telefono)) id, COALESCE(NULLIF(modelo,''),'') AS modelo, COALESCE(anio,'') AS anio, COALESCE(NULLIF(marca,''),'') AS marca
+      FROM clientes_busqueda WHERE estado='Buscando' ORDER BY LOWER(nombre), LOWER(telefono), created_at DESC`)
+    const cache = {}
+    const claves = [...new Set(r.rows.map(c => (c.modelo || '') + '|' + (c.anio || '')))]
+    const contar = async (clave) => {
+      const [modelo, anio] = clave.split('|')
+      if (!modelo && !anio) { cache[clave] = 0; return }
+      try {
+        let rows
+        if (!modelo) {
+          const n = parseInt(anio)
+          rows = isNaN(n) ? [] : (await pool.query("SELECT 1 FROM stock WHERE (CASE WHEN anio ~ '^[0-9]{4}$' THEN anio::integer END) BETWEEN $1 AND $2", [n - 8, n + 8])).rows
+        } else {
+          rows = await buscarEnStock(modelo)
+          if (anio) {
+            const n = parseInt(anio)
+            rows = rows.filter(x => { const a = parseInt(x.anio); return isNaN(a) || (!isNaN(n) && Math.abs(a - n) <= 8) })
+          }
+        }
+        cache[clave] = rows.length
+      } catch (e) { cache[clave] = 0 }
+    }
+    for (let i = 0; i < claves.length; i += 8) await Promise.all(claves.slice(i, i + 8).map(contar))
+    const out = {}
+    r.rows.forEach(c => { out[c.id] = cache[(c.modelo || '') + '|' + (c.anio || '')] || 0 })
+    res.json(out)
+  } catch (e) { res.status(500).json({ error: e.message }) }
+})
+
 app.get('/api/clientes', async (req, res) => {
   try {
     const { modelo, anio } = req.query
