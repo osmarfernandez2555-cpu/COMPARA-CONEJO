@@ -56,6 +56,9 @@ async function initDB() {
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS motivo_perdida TEXT DEFAULT ''`).catch(()=>{})
   // Cuándo el vendedor (o Abel) tocó por primera vez el lead: separa "Nuevos" de "En gestión" en la lista de leads
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS gestionado_at TIMESTAMPTZ`).catch(()=>{})
+  // Leads recalificados con el botón 🔄: van a la pestaña "Recalificados"
+  await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS recalificado_at TIMESTAMPTZ`).catch(()=>{})
+  await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS sexo_garante TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`UPDATE clientes_busqueda SET gestionado_at=COALESCE(updated_at,created_at,NOW()) WHERE gestionado_at IS NULL AND COALESCE(estado_lead,'') NOT IN ('','nuevo_lead')`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS bancos TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS monto_galicia TEXT DEFAULT ''`).catch(()=>{})
@@ -1096,11 +1099,13 @@ app.post('/api/clientes', async (req, res) => {
 // Calificar a mano (botón): arma el CUIL y abre el pedido en los bancos
 app.post('/api/clientes/:id/calificar', async (req, res) => {
   try {
-    const q = await pool.query('SELECT id,nombre,dni,sexo,modelo,anio,telefono,vendedor,tiene_garantes,dni_garante,nombre_garante FROM clientes_busqueda WHERE id=$1', [req.params.id])
+    const q = await pool.query('SELECT id,nombre,dni,sexo,sexo_garante,modelo,anio,telefono,vendedor,tiene_garantes,dni_garante,nombre_garante FROM clientes_busqueda WHERE id=$1', [req.params.id])
     if (!q.rows.length) return res.status(404).json({ error: 'No existe el cliente' })
     const c = q.rows[0]
     const sexo = (req.body && req.body.sexo) || c.sexo
     if (req.body && req.body.sexo) await pool.query('UPDATE clientes_busqueda SET sexo=$1 WHERE id=$2', [String(req.body.sexo), c.id])
+    const sexoGar = (req.body && req.body.sexo_garante) || c.sexo_garante || ''
+    if (req.body && req.body.sexo_garante) await pool.query('UPDATE clientes_busqueda SET sexo_garante=$1 WHERE id=$2', [String(req.body.sexo_garante), c.id])
     // Recalificar: se vuelve a consultar todo de cero (aunque ya tenga pedido o resultado) y se limpian los casilleros viejos
     const forzar = !!(req.body && req.body.forzar)
     if (forzar) {
@@ -1109,7 +1114,9 @@ app.post('/api/clientes/:id/calificar', async (req, res) => {
       if (tieneGar) cols.push('gar_galicia','gar_bancor','gar_nacion','gar_santander','gar_decreditos','gar_bancos','gar_rechazados')
       await pool.query('UPDATE clientes_busqueda SET ' + cols.map(x => x + "=''").join(',') + ' WHERE id=$1', [c.id]).catch(e => console.error('[recalificar] limpiar:', e.message))
     }
-    const r = await kommoMod.calificarCliente({ clienteId: c.id, nombre: c.nombre, dni: c.dni, sexo, modelo: c.modelo, anio: c.anio, telefono: c.telefono, vendedor: c.vendedor, tiene_garantes: c.tiene_garantes, dni_garante: c.dni_garante, nombre_garante: c.nombre_garante, forzar })
+    const r = await kommoMod.calificarCliente({ clienteId: c.id, nombre: c.nombre, dni: c.dni, sexo, modelo: c.modelo, anio: c.anio, telefono: c.telefono, vendedor: c.vendedor, tiene_garantes: c.tiene_garantes, dni_garante: c.dni_garante, nombre_garante: c.nombre_garante, sexo_garante: sexoGar, forzar })
+    // Recalificado: el lead pasa a la pestaña "Recalificados" (solo si se pudo pedir algo)
+    if (forzar && r && (r.ok || (r.garante && r.garante.ok))) await pool.query('UPDATE clientes_busqueda SET recalificado_at=NOW() WHERE id=$1', [c.id]).catch(() => {})
     res.json(r)
   } catch (e) { res.status(500).json({ error: e.message }) }
 })
