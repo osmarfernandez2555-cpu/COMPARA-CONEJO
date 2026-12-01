@@ -450,8 +450,11 @@ module.exports = function (app, pool, prov) {
         String(b.precio || ''), b.moneda === 'USD' ? 'USD' : 'ARS', b.notas || '', b.ubicacion || '', String(b.telefono || tel)]
       const id = parseInt(b.stock_id) || 0
       if (id) {
-        const u = await pool.query(`UPDATE stock SET marca=$1, modelo=$2, version=$3, anio=$4, km=$5, color=$6, precio=$7, moneda=$8, notas=$9,
-          ubicacion=$10, telefono=$11, updated_at=NOW() WHERE id=$12 AND RIGHT(regexp_replace(COALESCE(telefono,''),'\\D','','g'),10)=$13
+        // Lo que viene vacío (o km en 0) no pisa lo que ya estaba cargado
+        const u = await pool.query(`UPDATE stock SET marca=CASE WHEN $1 NOT IN ('','Sin especificar') THEN $1 ELSE marca END, modelo=COALESCE(NULLIF($2,''),modelo),
+          version=COALESCE(NULLIF($3,''),version), anio=COALESCE(NULLIF($4,''),anio), km=CASE WHEN $5 > 0 THEN $5 ELSE km END, color=COALESCE(NULLIF($6,''),color),
+          precio=COALESCE(NULLIF($7,''),precio), moneda=CASE WHEN $7 <> '' THEN $8 ELSE moneda END, notas=COALESCE(NULLIF($9,''),notas),
+          ubicacion=COALESCE(NULLIF($10,''),ubicacion), telefono=$11, updated_at=NOW() WHERE id=$12 AND RIGHT(regexp_replace(COALESCE(telefono,''),'\\D','','g'),10)=$13
           AND COALESCE(estado,'') !~* 'vendid|baja' RETURNING id`, [...v, id, tel])
         if (u.rowCount) return res.json({ ok: true, id, accion: 'actualizado' })
       }
