@@ -1122,10 +1122,34 @@ app.post('/api/clientes/:id/calificar', async (req, res) => {
 })
 
 // ── Clientes busqueda: eliminar ──────────────────────────────
+// Papelera de leads: lo que se elimina queda guardado (tabla clientes_borrados_kommo, que también usa la limpieza de Kommo) y se puede restaurar
+async function asegurarPapeleraClientes() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS clientes_borrados_kommo (
+    id SERIAL PRIMARY KEY, cliente_id INTEGER, datos JSONB, borrado_en TIMESTAMP DEFAULT NOW())`).catch(() => {})
+}
 app.delete('/api/clientes/:id', async (req, res) => {
   try {
-    await pool.query('DELETE FROM clientes_busqueda WHERE id=$1', [req.params.id])
-    res.json({ ok: true })
+    await asegurarPapeleraClientes()
+    const r = await pool.query(
+      `WITH del AS (DELETE FROM clientes_busqueda WHERE id=$1 RETURNING *)
+       INSERT INTO clientes_borrados_kommo (cliente_id, datos) SELECT id, to_jsonb(del) FROM del`, [req.params.id])
+    res.json({ ok: true, guardado_en_papelera: r.rowCount })
+  } catch(e) { res.status(500).json({ error: e.message }) }
+})
+app.get('/api/clientes/borrados', async (req, res) => {
+  try {
+    await asegurarPapeleraClientes()
+    const r = await pool.query(`SELECT id AS borrado_id, cliente_id, borrado_en, datos FROM clientes_borrados_kommo WHERE borrado_en > NOW() - INTERVAL '90 days' ORDER BY borrado_en DESC LIMIT 300`)
+    res.json(r.rows)
+  } catch(e) { res.status(500).json({ error: e.message }) }
+})
+app.post('/api/clientes/borrados/:bid/restaurar', async (req, res) => {
+  try {
+    await asegurarPapeleraClientes()
+    const r = await pool.query(
+      `WITH rest AS (DELETE FROM clientes_borrados_kommo WHERE id=$1 RETURNING datos)
+       INSERT INTO clientes_busqueda SELECT (jsonb_populate_record(NULL::clientes_busqueda, datos)).* FROM rest ON CONFLICT (id) DO NOTHING`, [req.params.bid])
+    res.json({ ok: r.rowCount > 0, restaurados: r.rowCount })
   } catch(e) { res.status(500).json({ error: e.message }) }
 })
 
