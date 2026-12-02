@@ -1136,6 +1136,31 @@ app.delete('/api/clientes/:id', async (req, res) => {
     res.json({ ok: true, guardado_en_papelera: r.rowCount })
   } catch(e) { res.status(500).json({ error: e.message }) }
 })
+// Restauración puntual (una sola vez): Leonel Bracamonte. Si está en la papelera se recupera completo; si no, se vuelve a crear con los datos de la captura del 19/11.
+;(async () => {
+  try {
+    await new Promise(r => setTimeout(r, 25000))
+    await pool.query(`CREATE TABLE IF NOT EXISTS migraciones_puntuales (clave TEXT PRIMARY KEY, hecho_en TIMESTAMP DEFAULT NOW())`)
+    const ya = await pool.query(`SELECT 1 FROM migraciones_puntuales WHERE clave='restaurar_leonel_bracamonte'`)
+    if (ya.rowCount) return
+    await asegurarPapeleraClientes()
+    const existe = await pool.query(`SELECT id FROM clientes_busqueda WHERE dni='42258421' OR regexp_replace(COALESCE(telefono,''),'\\D','','g') LIKE '%93513289067'`)
+    if (!existe.rowCount) {
+      const rest = await pool.query(
+        `WITH rest AS (DELETE FROM clientes_borrados_kommo WHERE id = (SELECT id FROM clientes_borrados_kommo WHERE datos->>'dni'='42258421' OR regexp_replace(COALESCE(datos->>'telefono',''),'\\D','','g') LIKE '%93513289067' ORDER BY borrado_en DESC LIMIT 1) RETURNING datos)
+         INSERT INTO clientes_busqueda SELECT (jsonb_populate_record(NULL::clientes_busqueda, datos)).* FROM rest ON CONFLICT (id) DO NOTHING`)
+      if (rest.rowCount) console.log('[Restaurar] Leonel Bracamonte recuperado de la papelera')
+      else {
+        await pool.query(
+          `INSERT INTO clientes_busqueda (nombre,telefono,modelo,anio,presupuesto,dni,tiene_permuta,auto_permuta,tiene_garantes,vendedor,estado_lead,calificacion,monto_bancor,monto_nacion,observaciones,gestionado_at,created_at)
+           VALUES ('Leonel Bracamonte','93513289067','Fiat Toro','2017 en adelante','6000000','42258421','si','Fiat Punto Essence 1.6 2012, solo nafta, 190.000 km, dominio LHS788','no','ISMAEL','en_contacto','sirve','22004902','19879665',
+                   '♻️ Lead restaurado a partir de una captura del 19/11 (las observaciones originales no se pudieron recuperar).', NOW(), '2026-11-19 14:59:00-03')`)
+        console.log('[Restaurar] Leonel Bracamonte vuelto a crear desde la captura')
+      }
+    } else console.log('[Restaurar] Leonel Bracamonte ya existe, no se toca')
+    await pool.query(`INSERT INTO migraciones_puntuales (clave) VALUES ('restaurar_leonel_bracamonte') ON CONFLICT DO NOTHING`)
+  } catch (e) { console.error('[Restaurar] Leonel:', e.message) }
+})()
 app.get('/api/clientes/borrados', async (req, res) => {
   try {
     await asegurarPapeleraClientes()
