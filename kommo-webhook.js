@@ -44,7 +44,8 @@ const BANCOS = [
   { key: 'nacion',     label: 'Nación',      monto: 'monto_nacion' },
   { key: 'galicia',    label: 'Galicia',     monto: 'monto_galicia' },
   { key: 'decreditos', label: 'decreditos',  monto: 'monto_decreditos' },
-  { key: 'santander',  label: 'Santander',   monto: 'monto_santander' }
+  { key: 'santander',  label: 'Santander',   monto: 'monto_santander' },
+  { key: 'bbva',       label: 'BBVA',        monto: 'monto_bbva' }
 ]
 
 // Pedidos de la landing "promo 100% financiado" (promos-0km): se califican SOLO con Bancor y Nación
@@ -364,7 +365,7 @@ function registrarKommo(app, pool, buscarEnStock) {
     await pool.query(`ALTER TABLE calificaciones_kommo ADD COLUMN IF NOT EXISTS rol TEXT DEFAULT 'titular'`).catch(() => {})
     // id de la consulta en otra app (Club Tutu+ → 'tutuplus:<id>')
     await pool.query(`ALTER TABLE calificaciones_kommo ADD COLUMN IF NOT EXISTS externo_id TEXT DEFAULT ''`).catch(() => {})
-    for (const col of ['monto_decreditos', 'gar_galicia', 'gar_bancor', 'gar_nacion', 'gar_santander', 'gar_decreditos', 'gar_bancos', 'gar_cuil', 'rechazados', 'gar_rechazados']) {
+    for (const col of ['monto_decreditos', 'monto_bbva', 'gar_galicia', 'gar_bancor', 'gar_nacion', 'gar_santander', 'gar_decreditos', 'gar_bbva', 'gar_bancos', 'gar_cuil', 'rechazados', 'gar_rechazados']) {
       await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS ${col} TEXT DEFAULT ''`).catch(() => {})
     }
     // lo que antes se cargaba en "MG" pasa a decreditos
@@ -828,7 +829,7 @@ function registrarKommo(app, pool, buscarEnStock) {
     try {
       const r = await bancosApi('/api/consultar', {
         method: 'POST', timeout: Math.max(15000, Math.min(6 * 60 * 1000, maxMs || 6 * 60 * 1000)),
-        body: { banco: id, cuit: sol.cuil, vendedor: 'Kommo (automático)' }
+        body: { banco: id, cuit: sol.cuil, vendedor: 'Kommo (automático)', telefono: sol.telefono || '' }
       })
       if (r.ok && r.data && r.data.estado) {
         return { estado: r.data.estado, monto: r.data.monto || '', cliente: r.data.cliente || '', resumen: r.data.resumen || r.data.nota || '',
@@ -1318,7 +1319,7 @@ function registrarKommo(app, pool, buscarEnStock) {
   // arma la respuesta de calificación para el bot a partir del pedido guardado
   // Respuesta para el bot: trae los montos para uso interno del bot,
   // pero mensaje_cliente NUNCA los menciona (solo nombra los bancos que aprobaron).
-  const NOMBRE_BANCO = { bancor: 'Bancor', nacion: 'Banco Nación', galicia: 'Banco Galicia', decreditos: 'decreditos', santander: 'Santander' }
+  const NOMBRE_BANCO = { bancor: 'Bancor', nacion: 'Banco Nación', galicia: 'Banco Galicia', decreditos: 'decreditos', santander: 'Santander', bbva: 'BBVA' }
   function listaBancos(nombres) {
     if (nombres.length <= 1) return nombres.join('')
     return nombres.slice(0, -1).join(', ') + ' y ' + nombres[nombres.length - 1]

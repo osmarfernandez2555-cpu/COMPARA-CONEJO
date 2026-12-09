@@ -66,7 +66,7 @@ async function initDB() {
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS monto_nacion TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS monto_santander TEXT DEFAULT ''`).catch(()=>{})
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS monto_mg TEXT DEFAULT ''`).catch(()=>{})
-  for (const col of ['monto_decreditos','gar_galicia','gar_bancor','gar_nacion','gar_santander','gar_decreditos','gar_bancos','gar_cuil']) {
+  for (const col of ['monto_decreditos','monto_bbva','gar_galicia','gar_bancor','gar_nacion','gar_santander','gar_decreditos','gar_bbva','gar_bancos','gar_cuil']) {
     await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS ${col} TEXT DEFAULT ''`).catch(()=>{})
   }
   await pool.query(`ALTER TABLE clientes_busqueda ADD COLUMN IF NOT EXISTS presupuesto TEXT DEFAULT ''`).catch(()=>{})
@@ -1110,8 +1110,8 @@ app.post('/api/clientes/:id/calificar', async (req, res) => {
     const forzar = !!(req.body && req.body.forzar)
     if (forzar) {
       const tieneGar = /^(si|sí)$/i.test(String(c.tiene_garantes || '')) || !!String(c.dni_garante || '').trim()
-      const cols = ['monto_galicia','monto_bancor','monto_nacion','monto_santander','monto_mg','monto_decreditos','bancos','rechazados']
-      if (tieneGar) cols.push('gar_galicia','gar_bancor','gar_nacion','gar_santander','gar_decreditos','gar_bancos','gar_rechazados')
+      const cols = ['monto_galicia','monto_bancor','monto_nacion','monto_santander','monto_mg','monto_decreditos','monto_bbva','bancos','rechazados']
+      if (tieneGar) cols.push('gar_galicia','gar_bancor','gar_nacion','gar_santander','gar_decreditos','gar_bbva','gar_bancos','gar_rechazados')
       await pool.query('UPDATE clientes_busqueda SET ' + cols.map(x => x + "=''").join(',') + ' WHERE id=$1', [c.id]).catch(e => console.error('[recalificar] limpiar:', e.message))
     }
     const r = await kommoMod.calificarCliente({ clienteId: c.id, nombre: c.nombre, dni: c.dni, sexo, modelo: c.modelo, anio: c.anio, telefono: c.telefono, vendedor: c.vendedor, tiene_garantes: c.tiene_garantes, dni_garante: c.dni_garante, nombre_garante: c.nombre_garante, sexo_garante: sexoGar, forzar })
@@ -1181,7 +1181,7 @@ app.post('/api/clientes/borrados/:bid/restaurar', async (req, res) => {
 // ── Clientes busqueda: marcar encontrado ─────────────────────
 app.patch('/api/clientes/:id', async (req, res) => {
   try {
-    const campos = ['estado','vendedor','calificacion','observaciones','estado_lead','motivo_perdida','bancos','monto_galicia','monto_bancor','monto_nacion','monto_santander','monto_mg','monto_decreditos','gar_galicia','gar_bancor','gar_nacion','gar_santander','gar_decreditos',
+    const campos = ['estado','vendedor','calificacion','observaciones','estado_lead','motivo_perdida','bancos','monto_galicia','monto_bancor','monto_nacion','monto_santander','monto_mg','monto_decreditos','monto_bbva','gar_galicia','gar_bancor','gar_nacion','gar_santander','gar_decreditos','gar_bbva',
       'nombre','telefono','dni','sexo','modelo','anio','presupuesto','tiene_permuta','auto_permuta','tiene_garantes','nombre_garante','dni_garante','notas','visita']
     const sets = []
     const params = []
